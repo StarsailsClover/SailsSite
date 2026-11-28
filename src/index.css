@@ -852,7 +852,7 @@ p { color: rgba(232, 242, 239, 0.72); }
   .floating-player { right: 12px; bottom: 12px; grid-template-columns: 50px 1fr auto; padding: 10px; }
   .player-wave { display: none; }
   .player-dismiss {
-    top: -12px; right: -6px; width: 36px; height: 36px;
+    top: -14px; right: -6px; width: 44px; height: 44px;
     opacity: 1; border-color: var(--line); background: var(--glass-deep);
   }
   .music-studio-hero,
