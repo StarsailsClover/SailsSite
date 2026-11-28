@@ -213,8 +213,7 @@ export function TechAbout() {
         </ul>
         <h2>关于这个站</h2>
         <p>
-          技术博客运行在 <code>sails.oxygenai.top</code>，编辑器在{" "}
-          <code>sails-gg.oxygenai.top</code>；个人写作与音乐在{" "}
+          技术博客运行在 <code>sails.oxygenai.top</code>；个人写作与音乐在{" "}
           <a href="https://sails.primaai.top">sails.primaai.top</a>。
           全站共用一套 Node + SQLite 内容内核，按域名区分频道，文章通过同一套编辑器发布。
         </p>

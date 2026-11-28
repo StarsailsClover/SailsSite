@@ -96,7 +96,6 @@ export default function TechShell({ children }: { children: ReactNode }) {
       <aside className={`tech-rail ${menuOpen ? "is-open" : ""}`} aria-label="技术博客导航">
         <div className="tech-rail-head">
           <Link to="/" className="tech-brand">
-            <span className="tech-brand-mark" aria-hidden="true">S</span>
             <span>
               <strong>Sail's Tech.</strong>
               <small>{channelMeta.tech.subtitle}</small>

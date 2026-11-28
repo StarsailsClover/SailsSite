@@ -60,15 +60,8 @@ export default function TechHome() {
     <div className="tech-home">
       <section className="tech-hero">
         <p className="tech-eyebrow">Sail's Tech. Blog / 工程笔记</p>
-        <h1>
-          把复杂的系统
-          <br />
-          拆成可以验证的事实。
-        </h1>
-        <p className="tech-hero-lead">
-          这里记录我的工程实践：逆向分析、协议与内核、Web 与基础设施，
-          也写那些踩过的坑和它们最终被证明的样子。
-        </p>
+        <h1>Hi, 我是泽川</h1>
+        <p className="tech-hero-lead">@W1nt3rsL4m3n7</p>
         <div className="tech-hero-actions">
           <Link className="tech-button tech-button-primary" to="/articles">
             阅读文章

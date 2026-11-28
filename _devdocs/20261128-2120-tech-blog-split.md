@@ -30,8 +30,9 @@
 - [x] Tech 站点外壳与 7 个页面（主页/文章/归档/标签/标签详情/作品/关于/文章详情）
 - [x] 个人站保持原样（primaai 域名下）
 - [x] 服务端频道隔离测试
-- [ ] CI 通过（check/lint/test/build）
-- [ ] LAX 构建并暂存 release
+- [x] CI 通过（commit `ee3c479f`，run 46155138724：check / lint / test:server / test:lyrics / build）
+- [x] LAX 构建并暂存 release（`/srv/sails-site/staging/20261128T143738Z`，未切换 `current`）
+- [x] 舞台预览（IAB + `tech.localhost`）：首页/关于页渲染、桌面 1440 布局、窄屏布局、主按钮与导航显隐修正
 - [ ] primaai DNS + 证书 + nginx vhost
 - [ ] 全量切换与线上回归
 
@@ -40,3 +41,4 @@
 - `sails.primaai.top` / `sails-gg.primaai.top` 在 Cloudflare 无 A 记录；当前环境 `CLOUDFLARE_API_TOKEN` 仅授权 `qxwkstudio.top`，无法为 primaai.top 建记录。
 - 需要：两条 A 记录指向 `82.158.91.77`（Proxied），或提供 primaai.top 作用域的 Cloudflare Token。
 - 在 DNS 就绪前不切换 `current`：`sails.oxygenai.top` 继续提供个人站，避免个人内容中断。
+- 2026-11-28 15:10 HKT：宿主机 C: 剩余空间跌至 0.24GB，WSL 返回 exit 11（无法再通过密钥 SSH 清理 LAX 舞台进程）；resctl 因磁盘低于 2GB 拒绝一切新申请。需要在释放磁盘后继续：停止 LAX 上 8799/8800 两个临时进程并删除 `/srv/sails-site/staging`，然后按上方流程完成切换。

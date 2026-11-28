@@ -453,8 +453,6 @@ export class SiteDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_posts_public ON posts(status, published_at, deleted_at);
-      CREATE INDEX IF NOT EXISTS idx_posts_channel_public
-        ON posts(channel, status, published_at, deleted_at);
       CREATE INDEX IF NOT EXISTS idx_posts_updated ON posts(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_revisions_post ON post_revisions(post_id, version DESC);
       CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON admin_sessions(expires_at);
@@ -486,6 +484,10 @@ export class SiteDatabase {
         this.db.exec(ddl);
       }
     }
+    // 频道索引必须在补列之后创建，否则旧库会因缺列直接失败。
+    this.db.exec(
+      "CREATE INDEX IF NOT EXISTS idx_posts_channel_public ON posts(channel, status, published_at, deleted_at)",
+    );
   }
 
   close() {

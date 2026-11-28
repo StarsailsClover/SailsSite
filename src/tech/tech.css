@@ -10,8 +10,12 @@
   --tech-line-strong: rgba(255, 255, 255, 0.18);
   --tech-accent: #9bbfd0;
   --tech-accent-soft: rgba(155, 191, 208, 0.12);
-  --tech-serif: "Cormorant Garamond", "Noto Serif SC", "LXGW WenKai", Georgia, serif;
   --tech-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  /* 技术博客统一使用非衬线字体（与 OpenAI Platform 的 UI 质感一致） */
+  --tech-serif: var(--tech-sans);
+  --tech-btn-bg: #f2f4f3;
+  --tech-btn-fg: #0a0b0c;
+  --tech-btn-hover-fg: #0a0b0c;
   --tech-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   min-height: 100dvh;
@@ -35,6 +39,9 @@ html[data-tech-theme="light"] .tech-app {
   --tech-line-strong: rgba(15, 20, 18, 0.2);
   --tech-accent: #3d6d84;
   --tech-accent-soft: rgba(61, 109, 132, 0.1);
+  --tech-btn-bg: #141615;
+  --tech-btn-fg: #ffffff;
+  --tech-btn-hover-fg: #ffffff;
 }
 
 .tech-app a { color: inherit; text-decoration: none; }
@@ -55,16 +62,10 @@ html[data-tech-theme="light"] .tech-app {
 }
 .tech-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 14px; border-bottom: 1px solid var(--tech-line); }
 .tech-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.tech-brand-mark {
-  width: 32px; height: 32px; display: grid; place-items: center;
-  border: 1px solid var(--tech-line-strong); border-radius: 8px;
-  font-family: var(--tech-serif); font-size: 19px; color: var(--tech-accent);
-  background: var(--tech-accent-soft);
-}
 .tech-brand span:last-child { display: grid; min-width: 0; }
 .tech-brand strong { font-size: 14px; letter-spacing: 0.01em; }
 .tech-brand small { color: var(--tech-fg-dim); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; }
-.tech-rail-close { display: none; }
+.tech-rail .tech-rail-close { display: none; }
 
 .tech-nav { display: grid; gap: 2px; }
 .tech-nav-item {
@@ -97,7 +98,7 @@ html[data-tech-theme="light"] .tech-app {
 .tech-topbar-left, .tech-topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .tech-topbar-right { justify-content: flex-end; }
 .tech-section-label { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tech-fg-dim); }
-.tech-menu-button { display: none; }
+.tech-topbar .tech-menu-button { display: none; }
 .tech-icon-button {
   width: 34px; height: 34px; display: grid; place-items: center;
   border: 1px solid transparent; border-radius: 7px; color: var(--tech-fg-muted);
@@ -153,8 +154,10 @@ html[data-tech-theme="light"] .tech-app {
   color: var(--tech-fg); font-size: 13px; transition: background 0.18s, border-color 0.18s;
 }
 .tech-button:hover { background: var(--tech-bg-soft); }
-.tech-button-primary { background: var(--tech-fg); color: var(--tech-bg); border-color: transparent; }
-.tech-button-primary:hover { background: var(--tech-accent); color: #0a0b0c; }
+.tech-app a.tech-button-primary {
+  background: var(--tech-btn-bg); color: var(--tech-btn-fg); border-color: transparent;
+}
+.tech-app a.tech-button-primary:hover { background: var(--tech-accent); color: var(--tech-btn-hover-fg); }
 .tech-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 20px 0 0; border-top: 1px solid var(--tech-line); }
 .tech-stats > div { padding: 16px 18px 0 0; }
 .tech-stats dt { color: var(--tech-fg-dim); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
@@ -324,10 +327,10 @@ html[data-tech-theme="light"] .tech-article-body .markdown-body pre.code-block {
     transform: translateX(-102%); transition: transform 0.24s ease; box-shadow: 0 0 60px rgba(0, 0, 0, 0.5);
   }
   .tech-rail.is-open { transform: none; }
-  .tech-rail-close { display: grid; }
+  .tech-rail .tech-rail-close { display: grid; }
   .tech-rail-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, 0.55); border: 0; }
   .tech-topbar { grid-template-columns: auto minmax(0, 1fr) auto; padding: 0 14px; gap: 8px; }
-  .tech-menu-button { display: grid; }
+  .tech-topbar .tech-menu-button { display: grid; }
   .tech-section-label { display: none; }
   .tech-search kbd { display: none; }
   .tech-content { padding: 24px 18px 56px; }
