@@ -731,6 +731,16 @@ p { color: rgba(232, 242, 239, 0.72); }
   transition: border-color 0.4s, box-shadow 0.4s, opacity 0.3s;
 }
 .floating-player.is-playing { border-color: rgba(216, 168, 95, 0.38); box-shadow: 0 16px 50px rgba(0, 0, 0, 0.32), 0 0 50px rgba(216, 168, 95, 0.1); }
+.player-dismiss {
+  position: absolute; top: -10px; right: -10px; z-index: 2;
+  width: 30px; height: 30px; display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: 50%;
+  color: rgba(183, 184, 174, 0.5); opacity: 0;
+  transition: opacity 0.2s, color 0.2s, border-color 0.2s, background 0.2s;
+}
+.floating-player:hover .player-dismiss,
+.player-dismiss:focus-visible { opacity: 1; }
+.player-dismiss:hover { color: var(--water); border-color: var(--line); background: rgba(6, 8, 7, 0.55); }
 .player-cover {
   width: 60px; height: 60px; border-radius: 50%; overflow: hidden;
   display: grid; place-items: center; background: rgba(232, 242, 239, 0.06);
@@ -841,6 +851,10 @@ p { color: rgba(232, 242, 239, 0.72); }
   .github-columns { grid-template-columns: 1fr; gap: 36px; }
   .floating-player { right: 12px; bottom: 12px; grid-template-columns: 50px 1fr auto; padding: 10px; }
   .player-wave { display: none; }
+  .player-dismiss {
+    top: -12px; right: -6px; width: 36px; height: 36px;
+    opacity: 1; border-color: var(--line); background: var(--glass-deep);
+  }
   .music-studio-hero,
   .album-detail-hero,
   .album-record-body { grid-template-columns: 1fr; }

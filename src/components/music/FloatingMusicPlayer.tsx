@@ -1,4 +1,4 @@
-import { Disc3, Maximize2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { Disc3, Maximize2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { getAssetUrl, useMusic } from "@/components/music/MusicProvider";
 
 export default function FloatingMusicPlayer() {
@@ -13,11 +13,25 @@ export default function FloatingMusicPlayer() {
     previous,
     seek,
     openFullPlayer,
+    miniPlayerVisible,
+    hideMiniPlayer,
   } = useMusic();
   const percent = duration ? (progress / duration) * 100 : 0;
 
+  // 访客在音乐页手动开始播放前不占用右下角；收起后再次播放会重新出现。
+  if (!miniPlayerVisible) return null;
+
   return (
     <aside className={`floating-player ${isPlaying ? "is-playing" : ""}`} aria-label="全站音乐播放器">
+      <button
+        type="button"
+        className="player-dismiss"
+        onClick={hideMiniPlayer}
+        aria-label="收起播放器"
+        title="收起播放器"
+      >
+        <X size={14} />
+      </button>
       <button
         type="button"
         className="player-cover"

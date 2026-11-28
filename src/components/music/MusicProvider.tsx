@@ -44,6 +44,8 @@ type MusicContextValue = {
   queueLabel: string;
   queueId: string;
   hasCustomQueue: boolean;
+  miniPlayerVisible: boolean;
+  hideMiniPlayer: () => void;
   repeatMode: RepeatMode;
   shuffle: boolean;
   isPlaying: boolean;
@@ -140,6 +142,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const [queueLabel, setQueueLabel] = useState("音乐空间");
   const [queueId, setQueueId] = useState("default");
   const [fullPlayerOpen, setFullPlayerOpen] = useState(false);
+  const [miniPlayerVisible, setMiniPlayerVisible] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>("off");
   const [shuffle, setShuffle] = useState(false);
   const currentTrackIdRef = useRef<string | null>(null);
@@ -365,6 +368,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const openFullPlayer = useCallback(() => setFullPlayerOpen(true), []);
   const closeFullPlayer = useCallback(() => setFullPlayerOpen(false), []);
+  const hideMiniPlayer = useCallback(() => {
+    setMiniPlayerVisible(false);
+    setIsPlaying(false);
+  }, []);
 
   // 创作专辑的公共列表接口为了体积不返回歌词，这里在选中曲目后补取一次歌词。
   useEffect(() => {
@@ -439,6 +446,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     queueLabel,
     queueId,
     hasCustomQueue: queueId !== "default",
+    miniPlayerVisible,
+    hideMiniPlayer,
     repeatMode,
     shuffle,
     isPlaying,
@@ -458,7 +467,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     toggleShuffle,
     openFullPlayer,
     closeFullPlayer,
-  }), [tracks, currentTrack, currentIndex, queueLabel, queueId, repeatMode, shuffle, isPlaying, progress, duration, error, fullPlayerOpen, playPause, next, previous, selectTrack, selectTrackById, seek, playQueue, playDefaultQueue, cycleRepeatMode, toggleShuffle, openFullPlayer, closeFullPlayer]);
+  }), [tracks, currentTrack, currentIndex, queueLabel, queueId, miniPlayerVisible, hideMiniPlayer, repeatMode, shuffle, isPlaying, progress, duration, error, fullPlayerOpen, playPause, next, previous, selectTrack, selectTrackById, seek, playQueue, playDefaultQueue, cycleRepeatMode, toggleShuffle, openFullPlayer, closeFullPlayer]);
 
   return (
     <MusicContext.Provider value={value}>
@@ -478,7 +487,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           }
           switchingTrackRef.current = false;
         }}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => {
+          setIsPlaying(true);
+          setMiniPlayerVisible(true);
+        }}
         onPause={() => {
           if (!switchingTrackRef.current) setIsPlaying(false);
         }}
