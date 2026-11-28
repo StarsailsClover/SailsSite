@@ -51,7 +51,7 @@ test("public and admin API flow", async (t) => {
     uploadsDir: path.join(temp, "uploads"),
     distDir,
     publicBaseUrl: "https://sails.example.test",
-    adminHosts: ["127.0.0.1"],
+    adminHosts: ["127.0.0.1", "sails-gg.oxygenai.top", "sails-gg.primaai.top"],
     adminUsername: "sails",
     adminPasswordHash,
     secureCookies: false,
@@ -656,6 +656,111 @@ test("public and admin API flow", async (t) => {
   });
   assert.equal(response.status, 200);
   assert.ok((await response.json()).posts.length >= 4);
+
+  // 频道隔离：oxygenai = 技术博客，primaai = 个人站
+  const hostApi = (host, pathname, options = {}) =>
+    new Promise((resolve, reject) => {
+      const payload = options.body ? Buffer.from(options.body) : null;
+      const request = http.request(
+        {
+          host: "127.0.0.1",
+          port,
+          path: pathname,
+          method: options.method || "GET",
+          headers: {
+            Host: host,
+            Origin: `https://${host}`,
+            "X-Sails-API-Version": "1",
+            ...(payload ? { "Content-Length": payload.length } : {}),
+            ...(options.headers || {}),
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on("data", (chunk) => chunks.push(chunk));
+          res.on("end", () => {
+            const text = Buffer.concat(chunks).toString("utf8");
+            let body = null;
+            try {
+              body = text ? JSON.parse(text) : null;
+            } catch {
+              body = text;
+            }
+            resolve({ status: res.statusCode, body, headers: res.headers });
+          });
+        },
+      );
+      request.on("error", reject);
+      if (payload) request.write(payload);
+      request.end();
+    });
+
+  const techPostResponse = await hostApi("sails-gg.oxygenai.top", "/api/v1/admin/posts", {
+    method: "POST",
+    headers: {
+      Cookie: cookie,
+      "X-CSRF-Token": login.csrfToken,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      title: "Tech channel post",
+      slug: "tech-channel-post",
+      bodyMarkdown: "tech body",
+      status: "published",
+    }),
+  });
+  assert.equal(techPostResponse.status, 201);
+  assert.equal(techPostResponse.body.post.channel, "tech");
+
+  const techPublicList = await hostApi("sails.oxygenai.top", "/api/v1/posts?limit=50");
+  assert.equal(techPublicList.status, 200);
+  assert.ok(techPublicList.body.posts.some((post) => post.slug === "tech-channel-post"));
+  const personalPublicList = await hostApi("sails.primaai.top", "/api/v1/posts?limit=50");
+  assert.equal(personalPublicList.status, 200);
+  assert.equal(
+    personalPublicList.body.posts.some((post) => post.slug === "tech-channel-post"),
+    false,
+  );
+  assert.equal(
+    (await hostApi("sails.primaai.top", "/api/v1/posts/tech-channel-post")).status,
+    404,
+  );
+  assert.equal(
+    (await hostApi("sails.oxygenai.top", "/api/v1/posts/tech-channel-post")).status,
+    200,
+  );
+
+  const personalAdminList = await hostApi(
+    "sails-gg.primaai.top",
+    "/api/v1/admin/posts?status=all",
+    { headers: { Cookie: cookie } },
+  );
+  assert.equal(personalAdminList.status, 200);
+  assert.equal(
+    personalAdminList.body.posts.some((post) => post.slug === "tech-channel-post"),
+    false,
+  );
+  const techAdminList = await hostApi(
+    "sails-gg.oxygenai.top",
+    "/api/v1/admin/posts?status=all",
+    { headers: { Cookie: cookie } },
+  );
+  assert.ok(techAdminList.body.posts.some((post) => post.slug === "tech-channel-post"));
+
+  const techDelete = await hostApi(
+    "sails-gg.oxygenai.top",
+    `/api/v1/admin/posts/${encodeURIComponent(techPostResponse.body.post.id)}`,
+    {
+      method: "DELETE",
+      headers: {
+        Cookie: cookie,
+        "X-CSRF-Token": login.csrfToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ expectedVersion: techPostResponse.body.post.version }),
+    },
+  );
+  assert.equal(techDelete.status, 204);
 
   response = await api("/api/v1/admin/logout", {
     method: "POST",

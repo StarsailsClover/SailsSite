@@ -1,4 +1,5 @@
 import { FileText, Images, Layers3, ListMusic, Music2, Type } from "lucide-react";
+import type { SiteChannel } from "@/lib/siteChannel";
 
 export type StudioMode =
   | "posts"
@@ -20,18 +21,29 @@ const modes = [
 export default function StudioModeBar({
   mode,
   onMode,
+  channel = "personal",
 }: {
   mode: StudioMode;
   onMode: (mode: StudioMode) => void;
+  channel?: SiteChannel;
 }) {
+  const visibleModes =
+    channel === "tech"
+      ? modes.filter((item) => ["posts", "collections", "media"].includes(item.id))
+      : modes;
+  const brand = channel === "tech"
+    ? { name: "Sail's Tech.", label: "Editor" }
+    : { name: "StarsailsClover", label: "Writing Room" };
+  const publicUrl =
+    channel === "tech" ? "https://sails.oxygenai.top" : "https://sails.primaai.top";
   return (
     <header className="studio-modebar">
-      <a href="https://sails.oxygenai.top" className="studio-modebar-brand">
-        <span>StarsailsClover</span>
-        <strong>Writing Room</strong>
+      <a href={publicUrl} className="studio-modebar-brand">
+        <span>{brand.name}</span>
+        <strong>{brand.label}</strong>
       </a>
       <nav aria-label="管理功能区">
-        {modes.map((item) => {
+        {visibleModes.map((item) => {
           const Icon = item.icon;
           return (
             <button
@@ -48,7 +60,7 @@ export default function StudioModeBar({
           );
         })}
       </nav>
-      <a className="studio-modebar-public" href="https://sails.oxygenai.top">
+      <a className="studio-modebar-public" href={publicUrl}>
         查看主站
       </a>
     </header>

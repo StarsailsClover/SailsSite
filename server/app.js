@@ -455,6 +455,19 @@ function isAdminHost(req, config) {
   return config.adminHosts.includes(getRequestHost(req));
 }
 
+// primaai.top = 个人站（飞流星墅 / 文学与艺术），oxygenai.top = Sail's Tech. Blog。
+function siteChannelFromHost(host) {
+  const value = normalizeHost(host);
+  if (value === "tech.localhost" || value.startsWith("tech.")) return "tech";
+  if (value.endsWith("primaai.top")) return "personal";
+  if (value.endsWith("oxygenai.top")) return "tech";
+  return "personal";
+}
+
+function requestChannel(req) {
+  return siteChannelFromHost(getRequestHost(req));
+}
+
 function hasSameOrigin(req, config) {
   if (config.nodeEnv !== "production" && ["127.0.0.1", "localhost"].includes(getRequestHost(req))) {
     return true;
@@ -584,10 +597,16 @@ function getParam(url, name, fallback = "") {
   return (url.searchParams.get(name) || fallback).trim();
 }
 
-function renderFeed(posts, baseUrl) {
+function renderFeed(posts, baseUrl, channel = "personal") {
+  const prefix = channel === "tech" ? "/articles" : "/blog";
+  const title = channel === "tech" ? "Sail's Tech. Blog" : "StarsailsClover";
+  const description =
+    channel === "tech"
+      ? "工程笔记、逆向分析与系统设计"
+      : "飞流星墅的写作与创作记录";
   const items = posts
     .map((post) => {
-      const link = `${baseUrl}/blog/${encodeURIComponent(post.slug)}`;
+      const link = `${baseUrl}${prefix}/${encodeURIComponent(post.slug)}`;
       return `<item>
   <title>${escapeXml(post.title)}</title>
   <link>${escapeXml(link)}</link>
@@ -600,29 +619,36 @@ function renderFeed(posts, baseUrl) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
 <channel>
-  <title>StarsailsClover</title>
+  <title>${escapeXml(title)}</title>
   <link>${escapeXml(baseUrl)}</link>
-  <description>飞流星墅的写作与创作记录</description>
+  <description>${escapeXml(description)}</description>
   <language>zh-CN</language>
 ${items}
 </channel>
 </rss>`;
 }
 
-function renderSitemap(posts, albums, baseUrl) {
-  const urls = ["", "/blog", "/github", "/about", "/feed", "/music"]
+function renderSitemap(posts, albums, baseUrl, channel = "personal") {
+  const tech = channel === "tech";
+  const routes = tech
+    ? ["", "/articles", "/archive", "/tags", "/works", "/about"]
+    : ["", "/blog", "/github", "/about", "/feed", "/music"];
+  const prefix = tech ? "/articles" : "/blog";
+  const urls = routes
     .map((route) => `  <url><loc>${escapeXml(`${baseUrl}${route}`)}</loc></url>`)
     .concat(
       posts.map(
         (post) =>
-          `  <url><loc>${escapeXml(`${baseUrl}/blog/${encodeURIComponent(post.slug)}`)}</loc><lastmod>${escapeXml(post.updatedAt)}</lastmod></url>`,
+          `  <url><loc>${escapeXml(`${baseUrl}${prefix}/${encodeURIComponent(post.slug)}`)}</loc><lastmod>${escapeXml(post.updatedAt)}</lastmod></url>`,
       ),
     )
     .concat(
-      albums.map(
-        (album) =>
-          `  <url><loc>${escapeXml(`${baseUrl}/music/${encodeURIComponent(album.slug)}`)}</loc><lastmod>${escapeXml(album.updatedAt)}</lastmod></url>`,
-      ),
+      tech
+        ? []
+        : albums.map(
+            (album) =>
+              `  <url><loc>${escapeXml(`${baseUrl}/music/${encodeURIComponent(album.slug)}`)}</loc><lastmod>${escapeXml(album.updatedAt)}</lastmod></url>`,
+          ),
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -774,10 +800,22 @@ export function createApp(config) {
     } catch {
       throw new HttpError(503, "frontend_unavailable", "前端资源尚未就绪");
     }
-    const html = injectSiteText(
-      indexCache.html,
-      db.getSiteText(seedSiteText),
-    );
+    const channel = requestChannel(req);
+    let html = indexCache.html;
+    if (channel === "tech") {
+      // 技术博客用独立标题与描述，不注入个人站文案模板。
+      html = html
+        .replace(
+          /<title>[\s\S]*?<\/title>/i,
+          "<title>Sail's Tech. Blog · 工程笔记</title>",
+        )
+        .replace(
+          /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+          '<meta name="description" content="Sail\'s Tech. Blog —— 逆向分析、协议、基础设施与产品工程笔记。" />',
+        );
+    } else {
+      html = injectSiteText(html, db.getSiteText(seedSiteText));
+    }
     const body = Buffer.from(html);
     res.writeHead(req.method === "HEAD" ? 200 : 200, {
       "Content-Type": "text/html; charset=utf-8",
@@ -877,6 +915,7 @@ export function createApp(config) {
     if (!isAdminHost(req, config)) {
       return sendJson(res, 404, { error: "not_found", message: "接口不存在" });
     }
+    const channel = requestChannel(req);
     const version = String(req.headers["x-sails-api-version"] || "");
     if (version !== config.apiVersion) {
       throw new HttpError(
@@ -940,13 +979,14 @@ export function createApp(config) {
         status: getParam(url, "status", "all"),
         q: getParam(url, "q").slice(0, 100),
         limit: getParam(url, "limit", "100"),
+        channel,
       });
       return sendJson(res, 200, { posts }, adminCacheHeaders());
     }
 
     if (url.pathname === "/api/v1/admin/posts" && req.method === "POST") {
       const body = normalizeAdminBody(await readJson(req, config.jsonLimit));
-      const post = db.createPost(body, session.username);
+      const post = db.createPost(body, session.username, channel);
       return sendJson(res, 201, { post }, adminCacheHeaders());
     }
 
@@ -969,7 +1009,7 @@ export function createApp(config) {
     );
     if (revisionsMatch && req.method === "GET") {
       const postId = decodeURIComponent(revisionsMatch[1]);
-      if (!db.getAdminById(postId)) throw new NotFoundError();
+      if (!db.getAdminById(postId, channel)) throw new NotFoundError();
       return sendJson(
         res,
         200,
@@ -982,6 +1022,9 @@ export function createApp(config) {
       /^\/api\/v1\/admin\/posts\/([^/]+)\/duplicate$/,
     );
     if (duplicateMatch && req.method === "POST") {
+      if (!db.getAdminById(decodeURIComponent(duplicateMatch[1]), channel)) {
+        throw new NotFoundError();
+      }
       const post = db.duplicatePost(decodeURIComponent(duplicateMatch[1]), session.username);
       return sendJson(res, 201, { post }, adminCacheHeaders());
     }
@@ -990,6 +1033,9 @@ export function createApp(config) {
       /^\/api\/v1\/admin\/posts\/([^/]+)\/(publish|unpublish)$/,
     );
     if (publishMatch && req.method === "POST") {
+      if (!db.getAdminById(decodeURIComponent(publishMatch[1]), channel)) {
+        throw new NotFoundError();
+      }
       const body = requireJsonBody(await readJson(req, config.jsonLimit));
       const status = publishMatch[2] === "publish" ? "published" : "draft";
       const post = db.setStatus(
@@ -1004,11 +1050,14 @@ export function createApp(config) {
 
     const postMatch = url.pathname.match(/^\/api\/v1\/admin\/posts\/([^/]+)$/);
     if (postMatch && req.method === "GET") {
-      const post = db.getAdminById(decodeURIComponent(postMatch[1]));
+      const post = db.getAdminById(decodeURIComponent(postMatch[1]), channel);
       if (!post) throw new NotFoundError();
       return sendJson(res, 200, { post }, adminCacheHeaders());
     }
     if (postMatch && req.method === "PATCH") {
+      if (!db.getAdminById(decodeURIComponent(postMatch[1]), channel)) {
+        throw new NotFoundError();
+      }
       const body = normalizeAdminBody(await readJson(req, config.jsonLimit));
       const expectedVersion = body.expectedVersion;
       if (!expectedVersion) {
@@ -1023,6 +1072,9 @@ export function createApp(config) {
       return sendJson(res, 200, { post }, adminCacheHeaders());
     }
     if (postMatch && req.method === "DELETE") {
+      if (!db.getAdminById(decodeURIComponent(postMatch[1]), channel)) {
+        throw new NotFoundError();
+      }
       const body = requireJsonBody(await readJson(req, config.jsonLimit));
       db.deletePost(
         decodeURIComponent(postMatch[1]),
@@ -1102,13 +1154,13 @@ export function createApp(config) {
       return sendJson(
         res,
         200,
-        { collections: db.listAdminCollections() },
+        { collections: db.listAdminCollections(channel) },
         adminCacheHeaders(),
       );
     }
     if (url.pathname === "/api/v1/admin/collections" && req.method === "POST") {
       const body = requireJsonBody(await readJson(req, config.jsonLimit));
-      const collection = db.createCollection(body, session.username);
+      const collection = db.createCollection(body, session.username, channel);
       return sendJson(res, 201, { collection }, adminCacheHeaders());
     }
 
@@ -1116,6 +1168,9 @@ export function createApp(config) {
       /^\/api\/v1\/admin\/collections\/([^/]+)\/posts$/,
     );
     if (collectionPostsMatch && req.method === "PUT") {
+      if (!db.getAdminCollection(decodeURIComponent(collectionPostsMatch[1]), channel)) {
+        throw new NotFoundError("合集不存在");
+      }
       const body = requireJsonBody(await readJson(req, config.jsonLimit));
       const collection = db.setCollectionPosts(
         decodeURIComponent(collectionPostsMatch[1]),
@@ -1132,6 +1187,7 @@ export function createApp(config) {
     if (collectionMatch && req.method === "GET") {
       const collection = db.getAdminCollection(
         decodeURIComponent(collectionMatch[1]),
+        channel,
       );
       if (!collection) throw new NotFoundError("合集不存在");
       return sendJson(
@@ -1145,6 +1201,9 @@ export function createApp(config) {
       );
     }
     if (collectionMatch && req.method === "PATCH") {
+      if (!db.getAdminCollection(decodeURIComponent(collectionMatch[1]), channel)) {
+        throw new NotFoundError("合集不存在");
+      }
       const body = requireJsonBody(await readJson(req, config.jsonLimit));
       const collection = Array.isArray(body.postIds)
         ? db.updateCollectionWithPosts(
@@ -1163,6 +1222,9 @@ export function createApp(config) {
       return sendJson(res, 200, { collection }, adminCacheHeaders());
     }
     if (collectionMatch && req.method === "DELETE") {
+      if (!db.getAdminCollection(decodeURIComponent(collectionMatch[1]), channel)) {
+        throw new NotFoundError("合集不存在");
+      }
       const body = requireJsonBody(await readJson(req, config.jsonLimit));
       db.deleteCollection(
         decodeURIComponent(collectionMatch[1]),
@@ -1601,6 +1663,7 @@ export function createApp(config) {
         { "Cache-Control": "no-store" },
       );
     }
+    const channel = requestChannel(req);
 
     if (url.pathname === "/api/v1/site-text" && req.method === "GET") {
       return sendJson(
@@ -1615,7 +1678,7 @@ export function createApp(config) {
       return sendJson(
         res,
         200,
-        { collections: db.listPublicCollections() },
+        { collections: db.listPublicCollections(channel) },
         publicCacheHeaders(60),
       );
     }
@@ -1626,6 +1689,7 @@ export function createApp(config) {
     if (collectionMatch && req.method === "GET") {
       const collection = db.getPublicCollectionBySlug(
         decodeURIComponent(collectionMatch[1]),
+        channel,
       );
       if (!collection) throw new NotFoundError("合集不存在");
       return sendJson(
@@ -1694,13 +1758,14 @@ export function createApp(config) {
         offset: getParam(url, "offset", "0"),
         tag: getParam(url, "tag").slice(0, 24),
         q: getParam(url, "q").slice(0, 100),
+        channel,
       });
       return sendJson(res, 200, data, publicCacheHeaders(60));
     }
 
     const postMatch = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)$/);
     if (postMatch && req.method === "GET") {
-      const post = db.getPublishedBySlug(decodeURIComponent(postMatch[1]));
+      const post = db.getPublishedBySlug(decodeURIComponent(postMatch[1]), channel);
       if (!post) throw new NotFoundError("文章不存在");
       const etag = etagFor(post);
       if (req.headers["if-none-match"] === etag) return noBody(res, 304, { ETag: etag });
@@ -1709,7 +1774,7 @@ export function createApp(config) {
 
     if (url.pathname === "/api/v1/tags" && req.method === "GET") {
       const tags = new Map();
-      for (const post of db.listPublished({ limit: 50 }).posts) {
+      for (const post of db.listPublished({ limit: 50, channel }).posts) {
         for (const tag of post.tags) tags.set(tag, (tags.get(tag) || 0) + 1);
       }
       return sendJson(
@@ -1725,7 +1790,7 @@ export function createApp(config) {
       return sendJson(
         res,
         200,
-        db.getTagDetails(decodeURIComponent(tagMatch[1])),
+        db.getTagDetails(decodeURIComponent(tagMatch[1]), channel),
         publicCacheHeaders(120),
       );
     }
@@ -1814,23 +1879,23 @@ export function createApp(config) {
     }
 
     if (url.pathname === "/api/v1/feed.xml" && req.method === "GET") {
-      const posts = db.listPublished({ limit: 30 }).posts;
+      const posts = db.listPublished({ limit: 30, channel }).posts;
       return sendText(
         res,
         200,
-        renderFeed(posts, config.publicBaseUrl),
+        renderFeed(posts, `https://${getRequestHost(req)}`, channel),
         "application/rss+xml; charset=utf-8",
         publicCacheHeaders(300),
       );
     }
 
     if (url.pathname === "/api/v1/sitemap.xml" && req.method === "GET") {
-      const posts = db.listPublished({ limit: 50 }).posts;
-      const albums = db.listPublicMusicAlbums();
+      const posts = db.listPublished({ limit: 50, channel }).posts;
+      const albums = channel === "tech" ? [] : db.listPublicMusicAlbums();
       return sendText(
         res,
         200,
-        renderSitemap(posts, albums, config.publicBaseUrl),
+        renderSitemap(posts, albums, `https://${getRequestHost(req)}`, channel),
         "application/xml; charset=utf-8",
         publicCacheHeaders(300),
       );

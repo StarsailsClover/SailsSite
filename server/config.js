@@ -21,7 +21,9 @@ export function loadConfig(overrides = {}) {
       process.env.SITE_DIST_DIR || path.join(process.cwd(), "dist"),
     ),
     publicBaseUrl: process.env.PUBLIC_BASE_URL || "https://sails.oxygenai.top",
-    adminHosts: (process.env.ADMIN_HOSTS || "sails-gg.oxygenai.top")
+    adminHosts: (
+      process.env.ADMIN_HOSTS || "sails-gg.oxygenai.top,sails-gg.primaai.top"
+    )
       .split(",")
       .map((value) => value.trim().toLowerCase())
       .filter(Boolean),

@@ -30,6 +30,7 @@ function rowToPost(row, { includeBody = true } = {}) {
   const post = {
     id: row.id,
     slug: row.slug,
+    channel: row.channel || "personal",
     title: row.title,
     description: row.excerpt,
     coverUrl: row.cover_url || "",
@@ -57,6 +58,7 @@ function rowToCollection(row) {
     title: row.title,
     description: row.description,
     coverUrl: row.cover_url || "",
+    channel: row.channel || "personal",
     status: row.status,
     sortOrder: row.sort_order,
     createdAt: row.created_at,
@@ -273,6 +275,7 @@ export class SiteDatabase {
       CREATE TABLE IF NOT EXISTS posts (
         id TEXT PRIMARY KEY,
         slug TEXT NOT NULL UNIQUE,
+        channel TEXT NOT NULL DEFAULT 'personal',
         title TEXT NOT NULL,
         excerpt TEXT NOT NULL DEFAULT '',
         body_markdown TEXT NOT NULL DEFAULT '',
@@ -330,6 +333,7 @@ export class SiteDatabase {
       CREATE TABLE IF NOT EXISTS collections (
         id TEXT PRIMARY KEY,
         slug TEXT NOT NULL UNIQUE,
+        channel TEXT NOT NULL DEFAULT 'personal',
         title TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
         cover_url TEXT,
@@ -449,6 +453,8 @@ export class SiteDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_posts_public ON posts(status, published_at, deleted_at);
+      CREATE INDEX IF NOT EXISTS idx_posts_channel_public
+        ON posts(channel, status, published_at, deleted_at);
       CREATE INDEX IF NOT EXISTS idx_posts_updated ON posts(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_revisions_post ON post_revisions(post_id, version DESC);
       CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON admin_sessions(expires_at);
@@ -465,6 +471,21 @@ export class SiteDatabase {
       CREATE INDEX IF NOT EXISTS idx_music_playlist_tracks
         ON music_playlist_tracks(playlist_id, position, deleted_at);
     `);
+
+    // 旧库补列：channel 区分 primaai 个人站与 oxygenai 技术博客。
+    for (const [table, column, ddl] of [
+      ["posts", "channel", "ALTER TABLE posts ADD COLUMN channel TEXT NOT NULL DEFAULT 'personal'"],
+      [
+        "collections",
+        "channel",
+        "ALTER TABLE collections ADD COLUMN channel TEXT NOT NULL DEFAULT 'personal'",
+      ],
+    ]) {
+      const columns = this.db.prepare(`PRAGMA table_info(${table})`).all();
+      if (!columns.some((item) => item.name === column)) {
+        this.db.exec(ddl);
+      }
+    }
   }
 
   close() {
@@ -561,22 +582,22 @@ export class SiteDatabase {
     return { value, fetchedAt, expiresAt };
   }
 
-  listPublicCollections() {
+  listPublicCollections(channel = "personal") {
     return this.db
       .prepare(
         `SELECT c.*, COUNT(p.id) AS post_count
          FROM collections c
          LEFT JOIN collection_posts cp ON cp.collection_id = c.id
          LEFT JOIN posts p ON p.id = cp.post_id AND p.deleted_at IS NULL AND p.status = 'published'
-         WHERE c.status = 'published' AND c.deleted_at IS NULL
+         WHERE c.status = 'published' AND c.deleted_at IS NULL AND c.channel = ?
          GROUP BY c.id
          ORDER BY c.created_at DESC`,
       )
-      .all()
+      .all(channel)
       .map(rowToCollection);
   }
 
-  getPublicCollectionBySlug(slug) {
+  getPublicCollectionBySlug(slug, channel = "personal") {
     const row = this.db
       .prepare(
         `SELECT c.*, COUNT(p.id) AS post_count
@@ -588,9 +609,10 @@ export class SiteDatabase {
           AND p.status = 'published'
           AND p.published_at <= ?
          WHERE c.slug = ? AND c.status = 'published' AND c.deleted_at IS NULL
+           AND c.channel = ?
          GROUP BY c.id`,
       )
-      .get(nowIso(), slug);
+      .get(nowIso(), slug, channel);
     return rowToCollection(row);
   }
 
@@ -620,22 +642,22 @@ export class SiteDatabase {
       .map((row) => rowToPost(row, { includeBody: false }));
   }
 
-  listAdminCollections() {
+  listAdminCollections(channel = "personal") {
     return this.db
       .prepare(
         `SELECT c.*, COUNT(p.id) AS post_count
          FROM collections c
          LEFT JOIN collection_posts cp ON cp.collection_id = c.id
          LEFT JOIN posts p ON p.id = cp.post_id AND p.deleted_at IS NULL
-         WHERE c.deleted_at IS NULL
+         WHERE c.deleted_at IS NULL AND c.channel = ?
          GROUP BY c.id
          ORDER BY c.updated_at DESC`,
       )
-      .all()
+      .all(channel)
       .map(rowToCollection);
   }
 
-  getAdminCollection(id) {
+  getAdminCollection(id, channel = null) {
     const row = this.db
       .prepare(
         `SELECT c.*, COUNT(p.id) AS post_count
@@ -643,13 +665,14 @@ export class SiteDatabase {
          LEFT JOIN collection_posts cp ON cp.collection_id = c.id
          LEFT JOIN posts p ON p.id = cp.post_id AND p.deleted_at IS NULL
          WHERE c.id = ? AND c.deleted_at IS NULL
+           AND (? IS NULL OR c.channel = ?)
          GROUP BY c.id`,
       )
-      .get(id);
+      .get(id, channel, channel);
     return rowToCollection(row);
   }
 
-  createCollection(input, username = "admin") {
+  createCollection(input, username = "admin", channel = "personal") {
     const title = String(input.title || "").trim();
     if (!title) throw new ValidationError("合集标题不能为空");
     const slug = slugify(input.slug || title);
@@ -661,13 +684,14 @@ export class SiteDatabase {
       this.db
         .prepare(
           `INSERT INTO collections (
-            id, slug, title, description, cover_url, status, sort_order,
+            id, slug, channel, title, description, cover_url, status, sort_order,
             created_at, updated_at, version
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         )
         .run(
           id,
           slug,
+          channel,
           title,
           String(input.description || "").slice(0, 1000),
           String(input.coverUrl || ""),
@@ -1873,10 +1897,10 @@ export class SiteDatabase {
     return media;
   }
 
-  getTagDetails(tag) {
+  getTagDetails(tag, channel = "personal") {
     const safeTag = String(tag || "").trim().slice(0, 24);
     if (!safeTag) throw new NotFoundError("标签不存在");
-    const data = this.listPublished({ tag: safeTag, limit: 50 });
+    const data = this.listPublished({ tag: safeTag, limit: 50, channel });
     if (data.total === 0) throw new NotFoundError("标签不存在");
     return {
       tag: safeTag,
@@ -1895,15 +1919,22 @@ export class SiteDatabase {
       .run(now, now);
   }
 
-  listPublished({ limit = 20, offset = 0, tag = "", q = "" } = {}) {
+  listPublished({
+    limit = 20,
+    offset = 0,
+    tag = "",
+    q = "",
+    channel = "personal",
+  } = {}) {
     this.markDuePosts();
     const clauses = [
       "deleted_at IS NULL",
+      "channel = ?",
       "status = 'published'",
       "published_at IS NOT NULL",
       "published_at <= ?",
     ];
-    const params = [nowIso()];
+    const params = [channel, nowIso()];
     if (tag) {
       clauses.push("tags_json LIKE ? ESCAPE '\\'");
       params.push(`%\"${escapeLike(tag.replaceAll('"', ''))}\"%`);
@@ -1931,19 +1962,20 @@ export class SiteDatabase {
     };
   }
 
-  getPublishedBySlug(slug) {
+  getPublishedBySlug(slug, channel = "personal") {
     this.markDuePosts();
     const row = this.db
       .prepare(
-        "SELECT * FROM posts WHERE slug = ? AND status = 'published' AND published_at <= ? AND deleted_at IS NULL",
+        "SELECT * FROM posts WHERE slug = ? AND channel = ? AND status = 'published' AND published_at <= ? AND deleted_at IS NULL",
       )
-      .get(slug, nowIso());
+      .get(slug, channel, nowIso());
     return rowToPost(row);
   }
 
-  listAdmin({ status = "", q = "", limit = 100 } = {}) {
+  listAdmin({ status = "", q = "", limit = 100, channel = "personal" } = {}) {
     const clauses = ["deleted_at IS NULL"];
-    const params = [];
+    const params = [channel];
+    clauses.push("channel = ?");
     if (status && status !== "all") {
       clauses.push("status = ?");
       params.push(status);
@@ -1962,17 +1994,21 @@ export class SiteDatabase {
     return rows.map((row) => rowToPost(row, { includeBody: false }));
   }
 
-  getAdminById(id) {
+  getAdminById(id, channel = null) {
     const row = this.db
-      .prepare("SELECT * FROM posts WHERE id = ? AND deleted_at IS NULL")
-      .get(id);
+      .prepare(
+        "SELECT * FROM posts WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR channel = ?)",
+      )
+      .get(id, channel, channel);
     return rowToPost(row);
   }
 
-  getAdminBySlug(slug) {
+  getAdminBySlug(slug, channel = null) {
     const row = this.db
-      .prepare("SELECT * FROM posts WHERE slug = ? AND deleted_at IS NULL")
-      .get(slug);
+      .prepare(
+        "SELECT * FROM posts WHERE slug = ? AND deleted_at IS NULL AND (? IS NULL OR channel = ?)",
+      )
+      .get(slug, channel, channel);
     return rowToPost(row);
   }
 
@@ -1992,7 +2028,7 @@ export class SiteDatabase {
       .run(post.id, post.id);
   }
 
-  createPost(input, username = "admin") {
+  createPost(input, username = "admin", channel = "personal") {
     const normalized = normalizePostInput(input, { partial: false });
     const timestamp = nowIso();
     const id = `post_${randomUUID()}`;
@@ -2011,14 +2047,15 @@ export class SiteDatabase {
       this.db
         .prepare(
           `INSERT INTO posts (
-            id, slug, title, excerpt, body_markdown, body_html, cover_url,
+            id, slug, channel, title, excerpt, body_markdown, body_html, cover_url,
             tags_json, status, featured, published_at, created_at, updated_at,
             version, reading_minutes
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
         )
         .run(
           id,
           slug,
+          channel,
           title,
           description,
           bodyMarkdown,
@@ -2141,6 +2178,7 @@ export class SiteDatabase {
         status: "draft",
       },
       username,
+      source.channel || "personal",
     );
   }
 

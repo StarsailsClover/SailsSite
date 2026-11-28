@@ -7,6 +7,7 @@ import StudioMedia from "@/components/studio/StudioMedia";
 import StudioModeBar, { type StudioMode } from "@/components/studio/StudioModeBar";
 import StudioMusic from "@/components/studio/StudioMusic";
 import StudioPlaylists from "@/components/studio/StudioPlaylists";
+import { detectChannel } from "@/lib/siteChannel";
 import StudioRail from "@/components/studio/StudioRail";
 import StudioSiteText from "@/components/studio/StudioSiteText";
 import {
@@ -125,6 +126,7 @@ function StudioWorkspace({
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
+  const channel = detectChannel(window.location.hostname);
 
   const draftRef = useRef<StudioDraft | null>(null);
   const dirtyRef = useRef(false);
@@ -500,6 +502,7 @@ function StudioWorkspace({
     <main className="studio-shell" data-mobile-pane={mobilePane} data-mode={mode}>
       <StudioModeBar
         mode={mode}
+        channel={channel}
         onMode={(nextMode) => {
           if (
             mode === "music" &&

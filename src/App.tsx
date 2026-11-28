@@ -12,6 +12,9 @@ import AmllFullPlayer from "@/components/music/AmllFullPlayer";
 import FloatingMusicPlayer from "@/components/music/FloatingMusicPlayer";
 import { MusicProvider } from "@/components/music/MusicProvider";
 import { useSiteText } from "@/hooks/useSiteText";
+import { detectChannel, isAdminHostname } from "@/lib/siteChannel";
+import TechShell from "@/tech/TechShell";
+import "@/tech/tech.css";
 
 const Home = lazy(() => import("@/pages/Home"));
 const Blog = lazy(() => import("@/pages/Blog"));
@@ -25,6 +28,24 @@ const Music = lazy(() => import("@/pages/Music"));
 const MusicAlbum = lazy(() => import("@/pages/MusicAlbum"));
 const MusicPlaylist = lazy(() => import("@/pages/MusicPlaylist"));
 const Studio = lazy(() => import("@/pages/Studio"));
+const TechHome = lazy(() => import("@/tech/TechHome"));
+const TechArticles = lazy(() => import("@/tech/TechArticles"));
+const TechArchive = lazy(() =>
+  import("@/tech/TechArticles").then((module) => ({ default: module.TechArchive })),
+);
+const TechTags = lazy(() =>
+  import("@/tech/TechPages").then((module) => ({ default: module.TechTags })),
+);
+const TechTagDetail = lazy(() =>
+  import("@/tech/TechPages").then((module) => ({ default: module.TechTagDetail })),
+);
+const TechWorks = lazy(() =>
+  import("@/tech/TechPages").then((module) => ({ default: module.TechWorks })),
+);
+const TechAbout = lazy(() =>
+  import("@/tech/TechPages").then((module) => ({ default: module.TechAbout })),
+);
+const TechArticle = lazy(() => import("@/tech/TechArticle"));
 
 const navItems = [
   { to: "/", key: "villa", icon: HomeIcon },
@@ -92,8 +113,25 @@ function SiteShell() {
   );
 }
 
+function TechRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<TechHome />} />
+      <Route path="/articles" element={<TechArticles />} />
+      <Route path="/articles/:slug" element={<TechArticle />} />
+      <Route path="/archive" element={<TechArchive />} />
+      <Route path="/tags" element={<TechTags />} />
+      <Route path="/tags/:tag" element={<TechTagDetail />} />
+      <Route path="/works" element={<TechWorks />} />
+      <Route path="/about" element={<TechAbout />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
 export default function App() {
-  const isAdminHost = window.location.hostname === "sails-gg.oxygenai.top";
+  const channel = detectChannel(window.location.hostname);
+  const isAdminHost = isAdminHostname(window.location.hostname);
   const isLocalStudio =
     ["127.0.0.1", "localhost"].includes(window.location.hostname) &&
     window.location.pathname.startsWith("/studio");
@@ -103,6 +141,19 @@ export default function App() {
       <Suspense fallback={<RouteFallback />}>
         <Studio />
       </Suspense>
+    );
+  }
+
+  if (channel === "tech") {
+    return (
+      <BrowserRouter>
+        <ScrollToTop />
+        <Suspense fallback={<RouteFallback />}>
+          <TechShell>
+            <TechRoutes />
+          </TechShell>
+        </Suspense>
+      </BrowserRouter>
     );
   }
 
