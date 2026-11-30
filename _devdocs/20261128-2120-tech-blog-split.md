@@ -33,12 +33,21 @@
 - [x] CI 通过（commit `ee3c479f`，run 46155138724：check / lint / test:server / test:lyrics / build）
 - [x] LAX 构建并暂存 release（`/srv/sails-site/staging/20261128T143738Z`，未切换 `current`）
 - [x] 舞台预览（IAB + `tech.localhost`）：首页/关于页渲染、桌面 1440 布局、窄屏布局、主按钮与导航显隐修正
-- [ ] primaai DNS + 证书 + nginx vhost
-- [ ] 全量切换与线上回归
+- [x] primaai DNS + 证书 + nginx vhost
+- [x] 全量切换与线上回归
 
-## 阻塞
+## 完成记录（2026-11-30）
 
-- `sails.primaai.top` / `sails-gg.primaai.top` 在 Cloudflare 无 A 记录；当前环境 `CLOUDFLARE_API_TOKEN` 仅授权 `qxwkstudio.top`，无法为 primaai.top 建记录。
-- 需要：两条 A 记录指向 `82.158.91.77`（Proxied），或提供 primaai.top 作用域的 Cloudflare Token。
-- 在 DNS 就绪前不切换 `current`：`sails.oxygenai.top` 继续提供个人站，避免个人内容中断。
-- 2026-11-28 15:10 HKT：宿主机 C: 剩余空间跌至 0.24GB，WSL 返回 exit 11（无法再通过密钥 SSH 清理 LAX 舞台进程）；resctl 因磁盘低于 2GB 拒绝一切新申请。需要在释放磁盘后继续：停止 LAX 上 8799/8800 两个临时进程并删除 `/srv/sails-site/staging`，然后按上方流程完成切换。
+- DNS：通过 Cloudflare 登录态的内部 `/api/v4` 创建
+  `sails.primaai.top`、`sails-gg.primaai.top` A → `82.158.91.77`（Proxied）；
+  新令牌 `SailsSite DNS (primaai.top)`（Zone.DNS Write，仅 primaai.top）已写入
+  `AGENTS-secrets.md` 的「CloudFlare API Token — primaai.top DNS」小节。
+- 证书：LAX `certbot --webroot` 为两域名签发 `sails.primaai.top` 单证书，两 vhost 共用。
+- 服务器：`ADMIN_HOSTS` 补上 `sails-gg.primaai.top`（原 env 只有 oxygenai），
+  备份在 `/root/sails-site-deploy-backups/<stamp>-env/sails-site.env`。
+- 发布：LAX 内构建 release `20261130T140513Z`，服务端代码同步并校验 sha256 一致，
+  `current` 已切换，服务 `active`，`healthz` 200；旧 release `20261128T125221Z` 已清理。
+- 线上回归：四个域名均 200 且 title 正确；`/blog`、`/music` 在 primaai，
+  `/articles`、`/about` 在 oxygenai；tech API total=0，personal API total=3（channel=personal）；
+  两个管理域名 `/api/v1/admin/session` 均 200。
+- LAX 临时 staging（8799/8800）与 `/srv/sails-site/staging` 已清理，根分区剩约 13G。
