@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, LoaderCircle, PenLine } from "lucide-react";
+import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
 import MarkdownView from "@/components/MarkdownView";
 import { getPost, listPosts, type Post, type PostSummary } from "@/lib/api";
 
@@ -149,15 +149,6 @@ export default function TechArticle() {
               </Link>
             ))}
           </span>
-          <a
-            className="tech-text-link"
-            href="https://sails-gg.oxygenai.top"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <PenLine size={13} />
-            在编辑器中打开
-          </a>
         </div>
       </header>
 
