@@ -87,6 +87,16 @@ body::after {
   mix-blend-mode: soft-light; opacity: 0.6;
 }
 
+/* 技术博客与写作室是自带主题的"工具型"界面，不叠加个人站的暗色网格与暗角 */
+body:has(.tech-app)::before,
+body:has(.tech-app)::after,
+body:has(.studio-shell)::before,
+body:has(.studio-shell)::after,
+body:has(.studio-login-shell)::before,
+body:has(.studio-login-shell)::after { display: none; }
+html[data-tech-theme="light"] body:has(.tech-app) { background: #fbfbfa; }
+html[data-tech-theme="dark"] body:has(.tech-app) { background: #0a0b0c; }
+
 /* ── 首页布局 ── */
 .home-page { position: relative; z-index: 3; min-height: 520vh; }
 .hero-section, .narrative-section, .porch-section { min-height: 100vh; display: flex; align-items: center; padding: 12vh 8vw; }
