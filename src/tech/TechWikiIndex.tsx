@@ -10,7 +10,7 @@ export default function TechWikiIndex() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    document.title = "Wiki · Sail's Tech. Blog";
+    document.title = "Wiki · Sails's Tech. Blog";
     listWikiTerms()
       .then(setTerms)
       .catch(() => setError("Wiki 词条暂时无法读取。"))

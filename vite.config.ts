@@ -1,6 +1,15 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const apiProxyTarget =
+  process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8788'
+const devHost = process.env.VITE_DEV_HOST || ''
+const apiProxy = {
+  target: apiProxyTarget,
+  changeOrigin: false,
+  ...(devHost ? { headers: { Host: devHost } } : {}),
+}
+
 export default defineConfig({
   base: '/',
   resolve: {
@@ -20,8 +29,8 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:8788',
-      '/uploads': 'http://127.0.0.1:8788',
+      '/api': apiProxy,
+      '/uploads': apiProxy,
     },
   },
   plugins: [

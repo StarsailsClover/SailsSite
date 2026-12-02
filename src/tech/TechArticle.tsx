@@ -1,17 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
+  Highlighter,
   Languages,
   LoaderCircle,
 } from "lucide-react";
-import MarkdownView from "@/components/MarkdownView";
+import MarkdownView, {
+  type AnnotationSelection,
+} from "@/components/MarkdownView";
 import ArticleComments from "@/tech/ArticleComments";
+import TechAnnotationPanel from "@/tech/TechAnnotationPanel";
 import {
+  getCommentSession,
   getPostWithTranslation,
+  listAnnotations,
   listPosts,
   listWikiTerms,
+  type AnnotationThread,
+  type CommentSessionUser,
   type Post,
   type PostSummary,
   type PostTranslationInfo,
@@ -20,6 +34,14 @@ import {
 
 type TocItem = { id: string; text: string; level: number };
 type ArticleLanguage = "zh" | "en" | "ko";
+type CommentSessionState = {
+  user: CommentSessionUser | null;
+  authConfigured: boolean;
+} | null;
+type AnnotationPanelState =
+  | { mode: "all" }
+  | { mode: "selection"; selection: AnnotationSelection }
+  | { mode: "thread"; threadId: string };
 
 const languages: Array<{ value: ArticleLanguage; label: string; short: string }> = [
   { value: "zh", label: "中文", short: "中" },
@@ -57,7 +79,24 @@ export default function TechArticle() {
   const [toc, setToc] = useState<TocItem[]>([]);
   const [activeId, setActiveId] = useState("");
   const [progress, setProgress] = useState(0);
+  const [annotationThreads, setAnnotationThreads] = useState<
+    AnnotationThread[]
+  >([]);
+  const [annotationPanel, setAnnotationPanel] =
+    useState<AnnotationPanelState | null>(null);
+  const [annotationQuote, setAnnotationQuote] = useState<{
+    threadId: string;
+    quote: string;
+  } | null>(null);
+  const [commentSession, setCommentSession] =
+    useState<CommentSessionState>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  const refreshAnnotations = useCallback(async () => {
+    if (!slug) return;
+    const threads = await listAnnotations(slug);
+    setAnnotationThreads(threads);
+  }, [slug]);
 
   useEffect(() => {
     let active = true;
@@ -65,13 +104,16 @@ export default function TechArticle() {
     setError("");
     setToc([]);
     setActiveId("");
+    setAnnotationThreads([]);
+    setAnnotationPanel(null);
+    setAnnotationQuote(null);
     getPostWithTranslation(slug, requestedLanguage)
       .then((data) => {
         if (!active) return;
         setPost(data.post);
         setActiveLanguage(normalizeLanguage(data.lang));
         setTranslations(data.translations || []);
-        document.title = `${data.post.title} · Sail's Tech. Blog`;
+        document.title = `${data.post.title} · Sails's Tech. Blog`;
         document.documentElement.lang =
           data.lang === "en" ? "en" : data.lang === "ko" ? "ko" : "zh-CN";
       })
@@ -99,6 +141,25 @@ export default function TechArticle() {
       active = false;
     };
   }, [slug]);
+
+  useEffect(() => {
+    let active = true;
+    refreshAnnotations().catch(() => {
+      if (active) setAnnotationThreads([]);
+    });
+    getCommentSession()
+      .then((value) => {
+        if (active) setCommentSession(value);
+      })
+      .catch(() => {
+        if (active) {
+          setCommentSession({ user: null, authConfigured: false });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshAnnotations]);
 
   useEffect(() => {
     let active = true;
@@ -167,6 +228,22 @@ export default function TechArticle() {
   const currentTranslation = translationByLanguage.get(activeLanguage);
   const requestedTranslationMissing =
     requestedLanguage !== "zh" && activeLanguage !== requestedLanguage;
+  const activeAnnotationThread = useMemo(() => {
+    if (annotationPanel?.mode !== "thread") return null;
+    return (
+      annotationThreads.find(
+        (thread) => thread.id === annotationPanel.threadId,
+      ) || null
+    );
+  }, [annotationPanel, annotationThreads]);
+  const annotationMessageCount = useMemo(
+    () =>
+      annotationThreads.reduce(
+        (sum, thread) => sum + thread.messageCount,
+        0,
+      ),
+    [annotationThreads],
+  );
 
   const chooseLanguage = (language: ArticleLanguage) => {
     const next = new URLSearchParams(searchParams);
@@ -174,6 +251,50 @@ export default function TechArticle() {
     else next.set("lang", language);
     setSearchParams(next, { replace: false });
   };
+
+  const requestAnnotation = useCallback(
+    (selection: AnnotationSelection) => {
+      const existing = annotationThreads.find(
+        (thread) =>
+          thread.quote === selection.quote &&
+          thread.prefix === selection.prefix &&
+          thread.suffix === selection.suffix,
+      );
+      setAnnotationPanel(
+        existing
+          ? { mode: "thread", threadId: existing.id }
+          : { mode: "selection", selection },
+      );
+    },
+    [annotationThreads],
+  );
+
+  const openAnnotation = useCallback((threadId: string) => {
+    setAnnotationPanel({ mode: "thread", threadId });
+  }, []);
+
+  const closeAnnotationPanel = useCallback(() => {
+    setAnnotationPanel(null);
+  }, []);
+
+  const updateAnnotationThread = useCallback((thread: AnnotationThread) => {
+    setAnnotationThreads((current) => {
+      const exists = current.some((item) => item.id === thread.id);
+      if (!exists) return [...current, thread];
+      return current.map((item) => (item.id === thread.id ? thread : item));
+    });
+    setAnnotationPanel({ mode: "thread", threadId: thread.id });
+  }, []);
+
+  const quoteAnnotationForComment = useCallback((thread: AnnotationThread) => {
+    setAnnotationQuote({ threadId: thread.id, quote: thread.quote });
+    setAnnotationPanel(null);
+    window.setTimeout(() => {
+      document
+        .getElementById("article-comments")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  }, []);
 
   if (loading) {
     return (
@@ -259,7 +380,14 @@ export default function TechArticle() {
 
       <div className="tech-article-layout">
         <div ref={bodyRef} className="tech-article-body">
-          <MarkdownView source={post.bodyMarkdown} wikiTerms={wikiTerms} />
+          <MarkdownView
+            source={post.bodyMarkdown}
+            wikiTerms={wikiTerms}
+            annotationThreads={annotationThreads}
+            annotationEnabled
+            onRequestAnnotation={requestAnnotation}
+            onOpenAnnotation={openAnnotation}
+          />
         </div>
         {toc.length > 1 && (
           <aside className="tech-toc" aria-label="目录">
@@ -274,6 +402,27 @@ export default function TechArticle() {
           </aside>
         )}
       </div>
+
+      <button
+        type="button"
+        className="tech-annotation-summary"
+        onClick={() => setAnnotationPanel({ mode: "all" })}
+      >
+        <Highlighter size={16} aria-hidden="true" />
+        <span>
+          <strong>
+            {annotationThreads.length > 0
+              ? `本文有 ${annotationThreads.length} 条批注`
+              : "选中文字即可批注"}
+          </strong>
+          {annotationThreads.length > 0 && (
+            <small>
+              {annotationMessageCount} 条留言 · 选中文字继续参与
+            </small>
+          )}
+        </span>
+        <ArrowRight size={15} aria-hidden="true" />
+      </button>
 
       <nav className="tech-article-nav">
         {neighbours.prev ? (
@@ -296,7 +445,34 @@ export default function TechArticle() {
         )}
       </nav>
 
-      <ArticleComments postSlug={post.slug} />
+      <ArticleComments
+        postSlug={post.slug}
+        session={commentSession}
+        onSessionChange={setCommentSession}
+        annotationQuote={annotationQuote}
+        onClearAnnotationQuote={() => setAnnotationQuote(null)}
+        onOpenAnnotation={openAnnotation}
+      />
+
+      {annotationPanel && (
+        <TechAnnotationPanel
+          mode={annotationPanel.mode}
+          selection={
+            annotationPanel.mode === "selection"
+              ? annotationPanel.selection
+              : null
+          }
+          thread={activeAnnotationThread}
+          threads={annotationThreads}
+          session={commentSession}
+          onClose={closeAnnotationPanel}
+          onOpenThread={openAnnotation}
+          onThreadUpdated={updateAnnotationThread}
+          onRefresh={refreshAnnotations}
+          onQuoteForComment={quoteAnnotationForComment}
+          postSlug={post.slug}
+        />
+      )}
     </article>
   );
 }

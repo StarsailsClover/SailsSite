@@ -196,7 +196,7 @@ export function TechAbout() {
     <div className="tech-page tech-about">
       <header className="tech-page-head">
         <p className="tech-eyebrow">About</p>
-        <h1>Sail's Tech.</h1>
+        <h1>Sails's Tech.</h1>
       </header>
       <div className="tech-prose">
         <p>

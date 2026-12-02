@@ -10,6 +10,8 @@ stored in this repository.
 
 - Markdown articles with drafts, publishing, revisions, duplicate and
   conflict-safe saves
+- Multi-reader passage annotations with shared threads, participant counts,
+  inline highlights, and annotation quotes in article comments
 - Article collections with editable descriptions and visitor ordering
 - Tag filtering and tag detail pages
 - Music albums, artist profiles, track order, per-track covers and genres

@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { Github, LoaderCircle, LogOut, Send, Trash2 } from "lucide-react";
+import {
+  Github,
+  LoaderCircle,
+  LogOut,
+  MessageSquareQuote,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   createComment,
   deleteComment,
-  getCommentSession,
   listComments,
   logoutCommentSession,
   type ArticleComment,
@@ -22,9 +29,26 @@ function relativeTime(value: string) {
   return value.slice(0, 10);
 }
 
-export default function ArticleComments({ postSlug }: { postSlug: string }) {
-  const [user, setUser] = useState<CommentSessionUser | null>(null);
-  const [authConfigured, setAuthConfigured] = useState(true);
+type CommentSessionState = {
+  user: CommentSessionUser | null;
+  authConfigured: boolean;
+} | null;
+
+export default function ArticleComments({
+  postSlug,
+  session,
+  onSessionChange,
+  annotationQuote,
+  onClearAnnotationQuote,
+  onOpenAnnotation,
+}: {
+  postSlug: string;
+  session: CommentSessionState;
+  onSessionChange: (next: CommentSessionState) => void;
+  annotationQuote: { threadId: string; quote: string } | null;
+  onClearAnnotationQuote: () => void;
+  onOpenAnnotation: (threadId: string) => void;
+}) {
   const [comments, setComments] = useState<ArticleComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState("");
@@ -33,21 +57,19 @@ export default function ArticleComments({ postSlug }: { postSlug: string }) {
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
-    const [session, list] = await Promise.allSettled([
-      getCommentSession(),
-      listComments(postSlug),
-    ]);
-    if (session.status === "fulfilled") {
-      setUser(session.value.user);
-      setAuthConfigured(session.value.authConfigured);
-    }
-    if (list.status === "fulfilled") setComments(list.value);
+    const items = await listComments(postSlug);
+    setComments(items);
   }, [postSlug]);
 
   useEffect(() => {
     setLoading(true);
-    refresh().finally(() => setLoading(false));
+    refresh()
+      .catch(() => setError("评论暂时无法读取。"))
+      .finally(() => setLoading(false));
   }, [refresh]);
+
+  const user = session?.user || null;
+  const authConfigured = session?.authConfigured ?? true;
 
   const submit = async () => {
     const body = text.trim();
@@ -56,8 +78,13 @@ export default function ArticleComments({ postSlug }: { postSlug: string }) {
     setError("");
     setNotice("");
     try {
-      const comment = await createComment({ postSlug, body });
+      const comment = await createComment({
+        postSlug,
+        body,
+        annotationThreadId: annotationQuote?.threadId || null,
+      });
       setText("");
+      onClearAnnotationQuote();
       if (comment.status === "pending") {
         setNotice("首条评论已提交，审核通过后会公开显示。");
       } else {
@@ -87,7 +114,11 @@ export default function ArticleComments({ postSlug }: { postSlug: string }) {
   )}`;
 
   return (
-    <section className="article-comments" aria-label="评论">
+    <section
+      id="article-comments"
+      className="article-comments"
+      aria-label="评论"
+    >
       <header className="article-comments-head">
         <div>
           <p className="tech-eyebrow">Comments</p>
@@ -101,7 +132,11 @@ export default function ArticleComments({ postSlug }: { postSlug: string }) {
               type="button"
               onClick={async () => {
                 await logoutCommentSession().catch(() => undefined);
-                setUser(null);
+                onSessionChange(
+                  session
+                    ? { ...session, user: null }
+                    : { user: null, authConfigured },
+                );
               }}
               aria-label="退出评论登录"
               title="退出评论登录"
@@ -122,6 +157,24 @@ export default function ArticleComments({ postSlug }: { postSlug: string }) {
         <p className="article-comments-unavailable">
           GitHub 评论登录正在配置中，现有评论仍可正常阅读。
         </p>
+      )}
+
+      {annotationQuote && (
+        <div className="article-comment-quote">
+          <MessageSquareQuote size={15} aria-hidden="true" />
+          <div>
+            <span>正在引用批注</span>
+            <blockquote>{annotationQuote.quote}</blockquote>
+          </div>
+          <button
+            type="button"
+            onClick={onClearAnnotationQuote}
+            aria-label="取消引用批注"
+            title="取消引用"
+          >
+            <X size={14} />
+          </button>
+        </div>
       )}
 
       {user && (
@@ -184,6 +237,20 @@ export default function ArticleComments({ postSlug }: { postSlug: string }) {
                   className="article-comment-text markdown-body"
                   dangerouslySetInnerHTML={{ __html: comment.bodyHtml }}
                 />
+                {comment.annotationQuote && (
+                  <button
+                    type="button"
+                    className="article-comment-annotation-quote"
+                    onClick={() => {
+                      if (comment.annotationThreadId) {
+                        onOpenAnnotation(comment.annotationThreadId);
+                      }
+                    }}
+                  >
+                    <span>引用批注</span>
+                    <blockquote>{comment.annotationQuote}</blockquote>
+                  </button>
+                )}
               </div>
             </li>
           ))}

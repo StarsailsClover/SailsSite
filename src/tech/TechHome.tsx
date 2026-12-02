@@ -59,7 +59,7 @@ export default function TechHome() {
   return (
     <div className="tech-home">
       <section className="tech-hero">
-        <p className="tech-eyebrow">Sail's Tech. Blog / 工程笔记</p>
+        <p className="tech-eyebrow">Sails's Tech. Blog / 工程笔记</p>
         <h1>Hi, 我是泽川</h1>
         <p className="tech-hero-lead">@W1nt3rsL4m3n7</p>
         <div className="tech-hero-actions">

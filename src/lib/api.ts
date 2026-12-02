@@ -263,6 +263,8 @@ export type ArticleComment = {
   id: string;
   postId: string;
   parentId: string | null;
+  annotationThreadId: string | null;
+  annotationQuote: string;
   status: "pending" | "visible" | "hidden";
   createdAt: string;
   updatedAt: string;
@@ -272,6 +274,34 @@ export type ArticleComment = {
   user: CommentAuthor;
   postTitle?: string;
   postSlug?: string;
+};
+
+export type AnnotationMessage = {
+  id: string;
+  threadId: string;
+  status: "visible" | "hidden";
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  bodyMarkdown: string;
+  bodyHtml: string;
+  user: CommentAuthor;
+};
+
+export type AnnotationThread = {
+  id: string;
+  postId: string;
+  channel: string;
+  selectorHash: string;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  status: "visible" | "hidden";
+  createdAt: string;
+  updatedAt: string;
+  participantCount: number;
+  messageCount: number;
+  messages: AnnotationMessage[];
 };
 
 export type CommentSessionUser = {
@@ -577,6 +607,7 @@ export async function createComment(input: {
   postSlug: string;
   body: string;
   parentId?: string | null;
+  annotationThreadId?: string | null;
 }) {
   const data = await request<{ comment: ArticleComment }>("/api/v1/comments", {
     method: "POST",
@@ -587,6 +618,48 @@ export async function createComment(input: {
 
 export async function deleteComment(id: string) {
   await request<null>(`/api/v1/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function listAnnotations(postSlug: string) {
+  const data = await request<{ threads: AnnotationThread[] }>(
+    `/api/v1/annotations?post=${encodeURIComponent(postSlug)}`,
+  );
+  return data.threads;
+}
+
+export async function createAnnotation(input: {
+  postSlug: string;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  body: string;
+}) {
+  const data = await request<{ thread: AnnotationThread }>(
+    "/api/v1/annotations",
+    {
+      method: "POST",
+      body: jsonBody(input),
+    },
+  );
+  return data.thread;
+}
+
+export async function createAnnotationMessage(threadId: string, body: string) {
+  const data = await request<{
+    message: AnnotationMessage;
+    thread: AnnotationThread;
+  }>(`/api/v1/annotations/${encodeURIComponent(threadId)}/messages`, {
+    method: "POST",
+    body: jsonBody({ body }),
+  });
+  return data.thread;
+}
+
+export async function deleteAnnotationMessage(id: string) {
+  await request<null>(
+    `/api/v1/annotations/messages/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
 }
 
 export async function getCommentSession() {

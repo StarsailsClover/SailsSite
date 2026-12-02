@@ -736,8 +736,16 @@ test("public and admin API flow", async (t) => {
     401,
   );
   assert.equal(
-    (await hostApi("sails.oxygenai.top", "/api/v1/auth/github/start")).status,
+    (await hostApi("sails.oxygenai.top", "/api/v1/auth/github/start", {
+      omitApiVersion: true,
+    })).status,
     503,
+  );
+  assert.equal(
+    (await hostApi("sails.oxygenai.top", "/api/v1/auth/github/callback", {
+      omitApiVersion: true,
+    })).status,
+    400,
   );
   assert.deepEqual(
     (await hostApi("sails.oxygenai.top", "/api/v1/wiki/terms")).body.terms,
@@ -778,6 +786,140 @@ test("public and admin API flow", async (t) => {
   );
   assert.equal(visibleComments.body.comments.length, 1);
   assert.equal(visibleComments.body.comments[0].bodyMarkdown, "直接显示的评论");
+  assert.equal(visibleComments.headers["cache-control"], "no-store");
+  const annotationPayload = {
+    postSlug: "tech-channel-post",
+    quote: "tech body",
+    prefix: "",
+    suffix: "",
+    body: "这里可以补充一个实现细节。",
+  };
+  assert.equal(
+    (await hostApi("sails.oxygenai.top", "/api/v1/annotations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(annotationPayload),
+    })).status,
+    401,
+  );
+  const firstAnnotation = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/annotations",
+    {
+      method: "POST",
+      headers: {
+        Cookie: "sails_comment=tech-comment-session",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(annotationPayload),
+    },
+  );
+  assert.equal(firstAnnotation.status, 201);
+  assert.equal(firstAnnotation.body.thread.messageCount, 1);
+  assert.equal(firstAnnotation.body.thread.participantCount, 1);
+
+  const secondCommentUser = app.db.upsertCommentUser({
+    githubId: 9002,
+    login: "second-commenter",
+    name: "Second Commenter",
+    avatarUrl: "",
+  });
+  app.db.createCommentSession(
+    hashToken("second-comment-session"),
+    secondCommentUser.id,
+    60_000,
+  );
+  const secondAnnotation = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/annotations",
+    {
+      method: "POST",
+      headers: {
+        Cookie: "sails_comment=second-comment-session",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...annotationPayload,
+        body: "我也在同一段补充一条。",
+      }),
+    },
+  );
+  assert.equal(secondAnnotation.status, 201);
+  assert.equal(
+    secondAnnotation.body.thread.id,
+    firstAnnotation.body.thread.id,
+  );
+  assert.equal(secondAnnotation.body.thread.messageCount, 2);
+  assert.equal(secondAnnotation.body.thread.participantCount, 2);
+
+  const distinctContext = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/annotations",
+    {
+      method: "POST",
+      headers: {
+        Cookie: "sails_comment=second-comment-session",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...annotationPayload,
+        prefix: "另一处上下文",
+        body: "相同文字出现在另一个位置。",
+      }),
+    },
+  );
+  assert.equal(distinctContext.status, 201);
+  assert.notEqual(
+    distinctContext.body.thread.id,
+    firstAnnotation.body.thread.id,
+  );
+  const publicAnnotations = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/annotations?post=tech-channel-post",
+  );
+  assert.equal(publicAnnotations.status, 200);
+  assert.equal(publicAnnotations.body.threads.length, 2);
+  assert.equal(publicAnnotations.headers["cache-control"], "no-store");
+  const quotedComment = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/comments",
+    {
+      method: "POST",
+      headers: {
+        Cookie: "sails_comment=tech-comment-session",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        postSlug: "tech-channel-post",
+        body: "引用这段批注补充评论。",
+        annotationThreadId: firstAnnotation.body.thread.id,
+      }),
+    },
+  );
+  assert.equal(quotedComment.status, 201);
+  assert.equal(
+    quotedComment.body.comment.annotationThreadId,
+    firstAnnotation.body.thread.id,
+  );
+  assert.equal(quotedComment.body.comment.annotationQuote, "tech body");
+  const commentsWithQuote = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/comments?post=tech-channel-post",
+  );
+  assert.ok(
+    commentsWithQuote.body.comments.some(
+      (comment) =>
+        comment.annotationThreadId === firstAnnotation.body.thread.id &&
+        comment.annotationQuote === "tech body",
+    ),
+  );
+  assert.equal(
+    (await hostApi(
+      "sails.primaai.top",
+      "/api/v1/annotations?post=tech-channel-post",
+    )).status,
+    404,
+  );
   assert.equal(
     (await hostApi(
       "sails.primaai.top",

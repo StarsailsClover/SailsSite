@@ -78,12 +78,12 @@ export default function TechShell({ children }: { children: ReactNode }) {
       item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
     );
     if (location.pathname.startsWith("/articles/")) return "文章";
-    return match?.label ?? "Sail's Tech.";
+    return match?.label ?? "Sails's Tech.";
   }, [location.pathname]);
 
   useEffect(() => {
     if (!location.pathname.startsWith("/articles/")) {
-      document.title = `${sectionLabel} · Sail's Tech. Blog`;
+      document.title = `${sectionLabel} · Sails's Tech. Blog`;
     }
   }, [location.pathname, sectionLabel]);
 
@@ -99,7 +99,7 @@ export default function TechShell({ children }: { children: ReactNode }) {
         <div className="tech-rail-head">
           <Link to="/" className="tech-brand">
             <span>
-              <strong>Sail's Tech.</strong>
+              <strong>Sails's Tech.</strong>
               <small>{channelMeta.tech.subtitle}</small>
             </span>
           </Link>
@@ -213,7 +213,7 @@ export default function TechShell({ children }: { children: ReactNode }) {
         <main className="tech-content">{children}</main>
 
         <footer className="tech-footer">
-          <span>© {new Date().getFullYear()} StarsailsClover · Sail's Tech. Blog</span>
+          <span>© {new Date().getFullYear()} StarsailsClover · Sails's Tech. Blog</span>
           <span>
             <a href="https://sails.primaai.top">飞流星墅</a>
             <a href="/api/v1/feed.xml">RSS</a>

@@ -21,9 +21,9 @@ export const channelMeta = {
     publicOrigin: "https://sails.primaai.top",
   },
   tech: {
-    title: "Sail's Tech. Blog",
+    title: "Sails's Tech. Blog",
     subtitle: "Engineering notes",
-    adminLabel: "Sail's Tech. 编辑器",
+    adminLabel: "Sails's Tech. 编辑器",
     publicOrigin: "https://sails.oxygenai.top",
   },
 } as const;

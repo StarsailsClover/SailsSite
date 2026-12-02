@@ -84,6 +84,45 @@ function rowToMedia(row) {
   };
 }
 
+function rowToAnnotationMessage(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    threadId: row.thread_id,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    version: row.version,
+    bodyMarkdown: row.body_markdown,
+    bodyHtml: row.body_html,
+    user: {
+      id: row.user_id,
+      login: row.login,
+      name: row.user_name || row.login,
+      avatarUrl: row.avatar_url,
+    },
+  };
+}
+
+function rowToAnnotationThread(row, messages = []) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    postId: row.post_id,
+    channel: row.channel || "tech",
+    selectorHash: row.selector_hash,
+    quote: row.quote,
+    prefix: row.prefix,
+    suffix: row.suffix,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    participantCount: Number(row.participant_count ?? 0),
+    messageCount: Number(row.message_count ?? messages.length),
+    messages,
+  };
+}
+
 function rowToMusicAlbum(row) {
   if (!row) return null;
   return {
@@ -522,6 +561,8 @@ export class SiteDatabase {
         user_id TEXT NOT NULL,
         body_markdown TEXT NOT NULL,
         body_html TEXT NOT NULL,
+        annotation_thread_id TEXT,
+        annotation_quote TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -537,6 +578,36 @@ export class SiteDatabase {
         created_at INTEGER NOT NULL,
         last_seen INTEGER NOT NULL,
         expires_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS annotation_threads (
+        id TEXT PRIMARY KEY,
+        post_id TEXT NOT NULL,
+        channel TEXT NOT NULL DEFAULT 'tech',
+        selector_hash TEXT NOT NULL,
+        quote TEXT NOT NULL,
+        prefix TEXT NOT NULL DEFAULT '',
+        suffix TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'visible',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(post_id, selector_hash),
+        FOREIGN KEY(post_id) REFERENCES posts(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS annotation_messages (
+        id TEXT PRIMARY KEY,
+        thread_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        body_markdown TEXT NOT NULL,
+        body_html TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'visible',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        deleted_at TEXT,
+        FOREIGN KEY(thread_id) REFERENCES annotation_threads(id),
+        FOREIGN KEY(user_id) REFERENCES comment_users(id)
       );
 
       CREATE TABLE IF NOT EXISTS oauth_states (
@@ -580,6 +651,10 @@ export class SiteDatabase {
         ON comments(post_id, status, created_at);
       CREATE INDEX IF NOT EXISTS idx_comment_sessions_expiry
         ON comment_sessions(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_annotation_threads_post
+        ON annotation_threads(post_id, status, created_at);
+      CREATE INDEX IF NOT EXISTS idx_annotation_messages_thread
+        ON annotation_messages(thread_id, status, created_at);
       CREATE INDEX IF NOT EXISTS idx_oauth_states_expiry
         ON oauth_states(expires_at);
       CREATE INDEX IF NOT EXISTS idx_post_translations_lang
@@ -597,6 +672,16 @@ export class SiteDatabase {
         "collections",
         "channel",
         "ALTER TABLE collections ADD COLUMN channel TEXT NOT NULL DEFAULT 'personal'",
+      ],
+      [
+        "comments",
+        "annotation_thread_id",
+        "ALTER TABLE comments ADD COLUMN annotation_thread_id TEXT",
+      ],
+      [
+        "comments",
+        "annotation_quote",
+        "ALTER TABLE comments ADD COLUMN annotation_quote TEXT NOT NULL DEFAULT ''",
       ],
     ]) {
       const columns = this.db.prepare(`PRAGMA table_info(${table})`).all();
@@ -2339,15 +2424,24 @@ export class SiteDatabase {
     return { codeVerifier: row.code_verifier, returnTo: row.return_to };
   }
 
-  createComment({ postId, channel, userId, parentId, bodyMarkdown, status = "pending" }) {
+  createComment({
+    postId,
+    channel,
+    userId,
+    parentId,
+    bodyMarkdown,
+    annotationThreadId = null,
+    annotationQuote = "",
+    status = "pending",
+  }) {
     const id = `comment_${randomUUID()}`;
     const timestamp = nowIso();
     this.db
       .prepare(
         `INSERT INTO comments (
-          id, post_id, channel, parent_id, user_id, body_markdown, body_html, status,
-          created_at, updated_at, version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          id, post_id, channel, parent_id, user_id, body_markdown, body_html,
+          annotation_thread_id, annotation_quote, status, created_at, updated_at, version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       )
       .run(
         id,
@@ -2357,6 +2451,8 @@ export class SiteDatabase {
         userId,
         bodyMarkdown,
         renderMarkdown(bodyMarkdown),
+        annotationThreadId,
+        annotationQuote,
         status,
         timestamp,
         timestamp,
@@ -2386,6 +2482,8 @@ export class SiteDatabase {
       version: row.version,
       bodyMarkdown: includeBody ? row.body_markdown : "",
       bodyHtml: includeBody ? row.body_html : "",
+      annotationThreadId: row.annotation_thread_id || null,
+      annotationQuote: row.annotation_quote || "",
       user: {
         id: row.user_id,
         login: row.login,
@@ -2485,6 +2583,197 @@ export class SiteDatabase {
     this.db
       .prepare("UPDATE comments SET deleted_at = ?, updated_at = ?, version = version + 1 WHERE id = ?")
       .run(timestamp, timestamp, id);
+  }
+
+  // ── 文章段落批注 ──
+  getAnnotationThread(id) {
+    const row = this.db
+      .prepare(
+        `SELECT t.*,
+                COUNT(DISTINCT m.user_id) AS participant_count,
+                COUNT(m.id) AS message_count
+         FROM annotation_threads t
+         LEFT JOIN annotation_messages m
+           ON m.thread_id = t.id
+          AND m.status = 'visible'
+          AND m.deleted_at IS NULL
+         WHERE t.id = ?
+         GROUP BY t.id`,
+      )
+      .get(id);
+    if (!row) return null;
+    return rowToAnnotationThread(row, this.listAnnotationMessages(id));
+  }
+
+  getAnnotationThreadByHash(postId, selectorHash) {
+    const row = this.db
+      .prepare(
+        "SELECT id FROM annotation_threads WHERE post_id = ? AND selector_hash = ?",
+      )
+      .get(postId, selectorHash);
+    return row ? this.getAnnotationThread(row.id) : null;
+  }
+
+  listAnnotationThreads(postId, limit = 200) {
+    const safeLimit = Math.min(300, Math.max(1, Number(limit) || 200));
+    const rows = this.db
+      .prepare(
+        `SELECT t.*,
+                COUNT(DISTINCT m.user_id) AS participant_count,
+                COUNT(m.id) AS message_count
+         FROM annotation_threads t
+         LEFT JOIN annotation_messages m
+           ON m.thread_id = t.id
+          AND m.status = 'visible'
+          AND m.deleted_at IS NULL
+         WHERE t.post_id = ? AND t.status = 'visible'
+         GROUP BY t.id
+         HAVING COUNT(m.id) > 0
+         ORDER BY t.created_at ASC
+         LIMIT ?`,
+      )
+      .all(postId, safeLimit);
+    return rows.map((row) =>
+      rowToAnnotationThread(row, this.listAnnotationMessages(row.id)),
+    );
+  }
+
+  listAnnotationMessages(threadId, limit = 300) {
+    const safeLimit = Math.min(500, Math.max(1, Number(limit) || 300));
+    return this.db
+      .prepare(
+        `SELECT m.*, u.login, u.name AS user_name, u.avatar_url
+         FROM annotation_messages m
+         JOIN comment_users u ON u.id = m.user_id
+         WHERE m.thread_id = ? AND m.status = 'visible' AND m.deleted_at IS NULL
+         ORDER BY m.created_at ASC
+         LIMIT ?`,
+      )
+      .all(threadId, safeLimit)
+      .map((row) => rowToAnnotationMessage(row));
+  }
+
+  createOrGetAnnotationThread({
+    postId,
+    channel,
+    selectorHash,
+    quote,
+    prefix,
+    suffix,
+  }) {
+    const existing = this.db
+      .prepare(
+        "SELECT * FROM annotation_threads WHERE post_id = ? AND selector_hash = ?",
+      )
+      .get(postId, selectorHash);
+    const timestamp = nowIso();
+    if (existing) {
+      if (existing.status !== "visible") {
+        this.db
+          .prepare(
+            "UPDATE annotation_threads SET status = 'visible', updated_at = ? WHERE id = ?",
+          )
+          .run(timestamp, existing.id);
+      }
+      return this.getAnnotationThread(existing.id);
+    }
+    const id = `annotation_${randomUUID()}`;
+    this.db
+      .prepare(
+        `INSERT INTO annotation_threads (
+          id, post_id, channel, selector_hash, quote, prefix, suffix, status,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)`,
+      )
+      .run(
+        id,
+        postId,
+        channel,
+        selectorHash,
+        quote,
+        prefix,
+        suffix,
+        timestamp,
+        timestamp,
+      );
+    return this.getAnnotationThread(id);
+  }
+
+  createAnnotationMessage({
+    threadId,
+    userId,
+    bodyMarkdown,
+    status = "visible",
+  }) {
+    const thread = this.db
+      .prepare("SELECT * FROM annotation_threads WHERE id = ?")
+      .get(threadId);
+    if (!thread) throw new NotFoundError("批注不存在");
+    const id = `annotation_message_${randomUUID()}`;
+    const timestamp = nowIso();
+    this.db
+      .prepare(
+        `INSERT INTO annotation_messages (
+          id, thread_id, user_id, body_markdown, body_html, status,
+          created_at, updated_at, version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      )
+      .run(
+        id,
+        threadId,
+        userId,
+        bodyMarkdown,
+        renderMarkdown(bodyMarkdown),
+        status,
+        timestamp,
+        timestamp,
+      );
+    this.db
+      .prepare(
+        "UPDATE annotation_threads SET status = 'visible', updated_at = ? WHERE id = ?",
+      )
+      .run(timestamp, threadId);
+    return rowToAnnotationMessage(
+      this.db
+        .prepare(
+          `SELECT m.*, u.login, u.name AS user_name, u.avatar_url
+           FROM annotation_messages m
+           JOIN comment_users u ON u.id = m.user_id
+           WHERE m.id = ?`,
+        )
+        .get(id),
+    );
+  }
+
+  deleteOwnAnnotationMessage(id, userId) {
+    const row = this.db
+      .prepare(
+        "SELECT * FROM annotation_messages WHERE id = ? AND deleted_at IS NULL",
+      )
+      .get(id);
+    if (!row) throw new NotFoundError("批注留言不存在");
+    if (row.user_id !== userId) throw new ConflictError("只能删除自己的批注留言");
+    const timestamp = nowIso();
+    this.db
+      .prepare(
+        "UPDATE annotation_messages SET deleted_at = ?, updated_at = ?, version = version + 1 WHERE id = ?",
+      )
+      .run(timestamp, timestamp, id);
+    const remaining = this.db
+      .prepare(
+        `SELECT 1 AS ok
+         FROM annotation_messages
+         WHERE thread_id = ? AND status = 'visible' AND deleted_at IS NULL
+         LIMIT 1`,
+      )
+      .get(row.thread_id);
+    if (!remaining) {
+      this.db
+        .prepare(
+          "UPDATE annotation_threads SET status = 'hidden', updated_at = ? WHERE id = ?",
+        )
+        .run(timestamp, row.thread_id);
+    }
   }
 
   // ── 文章翻译 ──

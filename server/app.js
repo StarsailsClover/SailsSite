@@ -458,7 +458,7 @@ function isAdminHost(req, config) {
   return config.adminHosts.includes(getRequestHost(req));
 }
 
-// primaai.top = 个人站（飞流星墅 / 文学与艺术），oxygenai.top = Sail's Tech. Blog。
+// primaai.top = 个人站（飞流星墅 / 文学与艺术），oxygenai.top = Sails's Tech. Blog。
 function siteChannelFromHost(host) {
   const value = normalizeHost(host);
   if (value === "tech.localhost" || value.startsWith("tech.")) return "tech";
@@ -508,6 +508,33 @@ function takeCommentRate(userId) {
   recent.push(now);
   commentRateBuckets.set(userId, recent);
   return true;
+}
+
+function requireActiveCommentUser(req, db, config) {
+  const cookies = parseCookies(req.headers.cookie || "");
+  const token = cookies[config.commentSessionCookieName];
+  const session = token ? db.getCommentSession(hashToken(token)) : null;
+  if (!session) {
+    throw new HttpError(401, "comment_login_required", "请先使用 GitHub 登录");
+  }
+  const user = db.getCommentUser(session.userId);
+  if (!user || user.status !== "active") {
+    throw new HttpError(403, "comment_user_blocked", "该账号已被禁止评论");
+  }
+  return user;
+}
+
+function normalizeAnnotationText(value, field, maxLength, required = false) {
+  const text = String(value ?? "").replaceAll("\u00a0", " ").trim();
+  if (required && !text) throw new ValidationError(`${field}不能为空`);
+  if (text.length > maxLength) throw new ValidationError(`${field}过长`);
+  return text;
+}
+
+function annotationSelectorHash(postId, quote, prefix, suffix) {
+  return createHash("sha256")
+    .update(`${postId}\0${quote}\0${prefix}\0${suffix}`)
+    .digest("hex");
 }
 
 function hasSameOrigin(req, config) {
@@ -647,7 +674,7 @@ function getParam(url, name, fallback = "") {
 
 function renderFeed(posts, baseUrl, channel = "personal") {
   const prefix = channel === "tech" ? "/articles" : "/blog";
-  const title = channel === "tech" ? "Sail's Tech. Blog" : "StarsailsClover";
+  const title = channel === "tech" ? "Sails's Tech. Blog" : "StarsailsClover";
   const description =
     channel === "tech"
       ? "工程笔记、逆向分析与系统设计"
@@ -855,11 +882,11 @@ export function createApp(config) {
       html = html
         .replace(
           /<title>[\s\S]*?<\/title>/i,
-          "<title>Sail's Tech. Blog · 工程笔记</title>",
+          "<title>Sails's Tech. Blog · 工程笔记</title>",
         )
         .replace(
           /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-          '<meta name="description" content="Sail\'s Tech. Blog —— 逆向分析、协议、基础设施与产品工程笔记。" />',
+          '<meta name="description" content="Sails\'s Tech. Blog —— 逆向分析、协议、基础设施与产品工程笔记。" />',
         );
     } else {
       html = injectSiteText(html, db.getSiteText(seedSiteText));
@@ -2035,6 +2062,119 @@ export function createApp(config) {
       }
     }
 
+    if (url.pathname === "/api/v1/annotations" && req.method === "GET") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
+      const slug = getParam(url, "post");
+      const post = slug ? db.getPublishedBySlug(slug, channel) : null;
+      if (!post) throw new NotFoundError("文章不存在");
+      return sendJson(
+        res,
+        200,
+        { threads: db.listAnnotationThreads(post.id) },
+        { "Cache-Control": "no-store" },
+      );
+    }
+
+    if (url.pathname === "/api/v1/annotations" && req.method === "POST") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
+      if (!isSameOriginRequest(req)) {
+        throw new HttpError(403, "origin_rejected", "请求来源未获允许");
+      }
+      const user = requireActiveCommentUser(req, db, config);
+      if (!takeCommentRate(user.id)) {
+        throw new HttpError(429, "comment_rate_limited", "操作过于频繁，请稍后再试");
+      }
+      const body = requireJsonBody(await readJson(req, 96 * 1024));
+      const post = db.getPublishedBySlug(String(body.postSlug || ""), channel);
+      if (!post) throw new NotFoundError("文章不存在");
+      const quote = normalizeAnnotationText(body.quote, "批注原文", 1200, true);
+      if (quote.length < 2) throw new ValidationError("批注原文过短");
+      const prefix = normalizeAnnotationText(body.prefix, "前文", 240);
+      const suffix = normalizeAnnotationText(body.suffix, "后文", 240);
+      const text = normalizeAnnotationText(body.body, "批注留言", 3000, true);
+      if ((text.match(/https?:\/\//g) || []).length > 3) {
+        throw new ValidationError("单条批注最多包含 3 个链接");
+      }
+      const selectorHash = annotationSelectorHash(
+        post.id,
+        quote,
+        prefix,
+        suffix,
+      );
+      const thread = db.createOrGetAnnotationThread({
+        postId: post.id,
+        channel,
+        selectorHash,
+        quote,
+        prefix,
+        suffix,
+      });
+      db.createAnnotationMessage({
+        threadId: thread.id,
+        userId: user.id,
+        bodyMarkdown: text,
+        status: "visible",
+      });
+      return sendJson(
+        res,
+        201,
+        { thread: db.getAnnotationThread(thread.id) },
+        { "Cache-Control": "no-store" },
+      );
+    }
+
+    const annotationMessagesMatch = url.pathname.match(
+      /^\/api\/v1\/annotations\/([^/]+)\/messages$/,
+    );
+    if (annotationMessagesMatch && req.method === "POST") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
+      if (!isSameOriginRequest(req)) {
+        throw new HttpError(403, "origin_rejected", "请求来源未获允许");
+      }
+      const user = requireActiveCommentUser(req, db, config);
+      if (!takeCommentRate(user.id)) {
+        throw new HttpError(429, "comment_rate_limited", "操作过于频繁，请稍后再试");
+      }
+      const threadId = decodeURIComponent(annotationMessagesMatch[1]);
+      const thread = db.getAnnotationThread(threadId);
+      if (!thread || thread.channel !== "tech") {
+        throw new NotFoundError("批注不存在");
+      }
+      const body = requireJsonBody(await readJson(req, 64 * 1024));
+      const text = normalizeAnnotationText(body.body, "批注留言", 3000, true);
+      if ((text.match(/https?:\/\//g) || []).length > 3) {
+        throw new ValidationError("单条批注最多包含 3 个链接");
+      }
+      const message = db.createAnnotationMessage({
+        threadId,
+        userId: user.id,
+        bodyMarkdown: text,
+        status: "visible",
+      });
+      return sendJson(
+        res,
+        201,
+        { message, thread: db.getAnnotationThread(threadId) },
+        { "Cache-Control": "no-store" },
+      );
+    }
+
+    const annotationMessageMatch = url.pathname.match(
+      /^\/api\/v1\/annotations\/messages\/([^/]+)$/,
+    );
+    if (annotationMessageMatch && req.method === "DELETE") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
+      if (!isSameOriginRequest(req)) {
+        throw new HttpError(403, "origin_rejected", "请求来源未获允许");
+      }
+      const user = requireActiveCommentUser(req, db, config);
+      db.deleteOwnAnnotationMessage(
+        decodeURIComponent(annotationMessageMatch[1]),
+        user.id,
+      );
+      return noBody(res, 204, { "Cache-Control": "no-store" });
+    }
+
     if (url.pathname === "/api/v1/comments" && req.method === "GET") {
       if (channel !== "tech") throw new NotFoundError("接口不存在");
       const slug = getParam(url, "post");
@@ -2044,7 +2184,7 @@ export function createApp(config) {
         res,
         200,
         { comments: db.listComments(post.id) },
-        publicCacheHeaders(30),
+        { "Cache-Control": "no-store" },
       );
     }
 
@@ -2080,12 +2220,30 @@ export function createApp(config) {
         if (!parent || parent.postId !== post.id) throw new ValidationError("回复目标无效");
         parentId = parent.id;
       }
+      let annotationThreadId = null;
+      let annotationQuote = "";
+      if (body.annotationThreadId) {
+        const thread = db.getAnnotationThread(String(body.annotationThreadId));
+        if (
+          !thread ||
+          thread.postId !== post.id ||
+          thread.channel !== channel ||
+          thread.status !== "visible" ||
+          thread.messageCount < 1
+        ) {
+          throw new ValidationError("批注引用无效");
+        }
+        annotationThreadId = thread.id;
+        annotationQuote = thread.quote;
+      }
       const comment = db.createComment({
         postId: post.id,
         channel,
         userId: user.id,
         parentId,
         bodyMarkdown: text,
+        annotationThreadId,
+        annotationQuote,
         status: "visible",
       });
       return sendJson(res, 201, { comment }, { "Cache-Control": "no-store" });
@@ -2487,7 +2645,11 @@ export function createApp(config) {
           throw new HttpError(429, "rate_limited", "请求过于频繁");
         }
         if (url.pathname.startsWith("/api/v1")) {
-          const versionExempt = url.pathname === "/api/v1/wiki/image";
+          const versionExempt = [
+            "/api/v1/wiki/image",
+            "/api/v1/auth/github/start",
+            "/api/v1/auth/github/callback",
+          ].includes(url.pathname);
           if (!versionExempt) {
             const version = String(req.headers["x-sails-api-version"] || "");
             if (version !== config.apiVersion) {

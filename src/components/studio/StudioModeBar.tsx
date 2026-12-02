@@ -45,7 +45,7 @@ export default function StudioModeBar({
       ? modes.filter((item) => ["posts", "collections", "media", "comments", "wiki"].includes(item.id))
       : modes.filter((item) => !["comments", "wiki"].includes(item.id));
   const brand = channel === "tech"
-    ? { name: "Sail's Tech.", label: "Editor" }
+    ? { name: "Sails's Tech.", label: "Editor" }
     : { name: "StarsailsClover", label: "Writing Room" };
   const publicUrl =
     channel === "tech" ? "https://sails.oxygenai.top" : "https://sails.primaai.top";
