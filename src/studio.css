@@ -2697,3 +2697,443 @@
     border-bottom: 1px solid rgba(35, 50, 40, 0.1);
   }
 }
+
+/* ── 评论审核 ── */
+.studio-comments-rail {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.studio-comments-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 12px 10px 10px;
+}
+
+.studio-comments-filter button {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: rgba(232, 241, 234, 0.5);
+  font-size: 11px;
+}
+
+.studio-comments-filter button:hover,
+.studio-comments-filter button.active {
+  background: rgba(225, 235, 227, 0.1);
+  color: #f1f5f1;
+}
+
+.studio-comment-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: #bfa46f;
+}
+
+.studio-comment-dot.is-visible {
+  background: #7fa486;
+}
+
+.studio-comment-dot.is-hidden {
+  background: #887d75;
+}
+
+.studio-feature-list-body > button .studio-comment-dot + span {
+  display: grid;
+  gap: 4px;
+}
+
+.studio-comment-detail {
+  width: min(100%, 920px);
+  display: grid;
+  gap: 20px;
+  padding: 28px clamp(22px, 4vw, 50px) 54px;
+}
+
+.studio-comment-author {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid rgba(35, 50, 40, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.studio-comment-author > img,
+.studio-comment-author > svg {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  color: #6d7f72;
+}
+
+.studio-comment-author > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.studio-comment-author strong {
+  color: #26322b;
+  font-size: 15px;
+}
+
+.studio-comment-author a,
+.studio-comment-author span {
+  color: #748078;
+  font-size: 11px;
+}
+
+.studio-comment-author a:hover {
+  color: #456456;
+  text-decoration: underline;
+}
+
+.studio-comment-preview.markdown-body {
+  max-width: none;
+  min-height: 180px;
+  padding: clamp(20px, 4vw, 36px);
+  border: 1px solid rgba(35, 50, 40, 0.12);
+  border-radius: 8px;
+  background: #fbfcf8;
+  color: #303c34;
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.8;
+  box-shadow: 0 15px 44px rgba(35, 50, 40, 0.06);
+}
+
+.studio-comment-preview.markdown-body p {
+  color: inherit;
+}
+
+.studio-comment-preview.markdown-body a {
+  color: #476d5c;
+  text-decoration: underline;
+}
+
+.studio-comment-preview.markdown-body :not(pre) > code {
+  padding: 2px 5px;
+  border: 1px solid rgba(35, 50, 40, 0.12);
+  border-radius: 4px;
+  background: #f0f3ee;
+  font-family: "SF Mono", "JetBrains Mono", monospace;
+  font-size: 0.88em;
+}
+
+.studio-comment-preview.markdown-body pre.code-block {
+  overflow-x: auto;
+  padding: 16px;
+  border-radius: 7px;
+  background: #111713;
+  color: #edf3ee;
+  font-size: 12px;
+}
+
+.studio-comment-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  color: #818c84;
+  font-size: 10px;
+}
+
+.studio-comment-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #536d5d;
+  font-size: 12px;
+}
+
+/* ── Wiki 词表 ── */
+.studio-wiki-blocklist {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.studio-wiki-block-form {
+  display: grid;
+  gap: 7px;
+  padding: 12px 10px 14px;
+  border-bottom: 1px solid rgba(236, 243, 237, 0.09);
+}
+
+.studio-wiki-block-form input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid rgba(232, 241, 234, 0.12);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #eef3ed;
+  font-size: 12px;
+  outline: none;
+}
+
+.studio-wiki-block-form input::placeholder {
+  color: rgba(232, 241, 234, 0.32);
+}
+
+.studio-wiki-block-form input:focus {
+  border-color: rgba(216, 186, 136, 0.55);
+}
+
+.studio-wiki-block-form .studio-secondary-action {
+  border-color: rgba(231, 240, 233, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e7eee8;
+}
+
+.studio-wiki-block-row {
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 8px 9px 12px;
+  border-bottom: 1px solid rgba(231, 241, 233, 0.07);
+}
+
+.studio-wiki-block-row > span {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.studio-wiki-block-row strong {
+  overflow: hidden;
+  color: #eef4ef;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-wiki-block-row small {
+  overflow: hidden;
+  color: rgba(231, 240, 233, 0.38);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-wiki-block-row > button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: rgba(231, 240, 233, 0.45);
+}
+
+.studio-wiki-block-row > button:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #d8b58b;
+}
+
+.studio-wiki-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px clamp(22px, 4vw, 50px) 10px;
+}
+
+.studio-wiki-toolbar > span {
+  color: #7a857d;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.studio-wiki-search {
+  width: min(420px, 100%);
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid rgba(31, 45, 36, 0.15);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.7);
+  color: #78847c;
+}
+
+.studio-wiki-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #253129;
+  font-size: 13px;
+}
+
+.studio-wiki-add {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.8fr) minmax(220px, 1.2fr) auto;
+  gap: 8px;
+  padding: 8px clamp(22px, 4vw, 50px) 18px;
+}
+
+.studio-wiki-add input,
+.studio-wiki-term-row input {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid rgba(31, 45, 36, 0.15);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #263229;
+  font-size: 13px;
+  outline: none;
+}
+
+.studio-wiki-add input:focus,
+.studio-wiki-term-row input:focus {
+  border-color: #6d806f;
+  box-shadow: 0 0 0 3px rgba(90, 112, 94, 0.12);
+  background: #fff;
+}
+
+.studio-wiki-terms {
+  margin: 0 clamp(22px, 4vw, 50px) 54px;
+  border-top: 1px solid rgba(35, 50, 40, 0.12);
+}
+
+.studio-wiki-term-head,
+.studio-wiki-term-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.75fr) minmax(180px, 1.25fr) 38px;
+  align-items: center;
+  gap: 12px;
+}
+
+.studio-wiki-term-head {
+  min-height: 38px;
+  color: #7b867e;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.studio-wiki-term-row {
+  min-height: 60px;
+  border-top: 1px solid rgba(35, 50, 40, 0.1);
+}
+
+.studio-wiki-term-row strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #334038;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-wiki-term-row input {
+  min-height: 38px;
+}
+
+.studio-wiki-term-row > button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: #8c968f;
+}
+
+.studio-wiki-term-row > button:hover {
+  background: rgba(156, 63, 52, 0.08);
+  color: #9b4036;
+}
+
+.studio-wiki-state {
+  min-height: 150px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 9px;
+  color: #7a857d;
+  font-size: 12px;
+}
+
+@media (max-width: 860px) {
+  .studio-comment-detail {
+    padding: 18px 16px 40px;
+  }
+
+  .studio-comment-author {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .studio-comment-author > img,
+  .studio-comment-author > svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .studio-comment-author > button {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .studio-comment-links {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .studio-wiki-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 16px 16px 8px;
+  }
+
+  .studio-wiki-add {
+    grid-template-columns: 1fr;
+    padding: 8px 16px 16px;
+  }
+
+  .studio-wiki-add .studio-secondary-action {
+    min-height: 44px;
+  }
+
+  .studio-wiki-terms {
+    margin: 0 16px 40px;
+  }
+
+  .studio-wiki-term-head {
+    display: none;
+  }
+
+  .studio-wiki-term-row {
+    grid-template-columns: minmax(0, 1fr) 40px;
+    gap: 8px;
+    padding: 12px 0;
+  }
+
+  .studio-wiki-term-row strong {
+    grid-column: 1;
+  }
+
+  .studio-wiki-term-row input {
+    grid-column: 1;
+  }
+
+  .studio-wiki-term-row > button {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 40px;
+    height: 40px;
+  }
+}

@@ -249,11 +249,31 @@ html[data-tech-theme="light"] .tech-app {
 .tech-reading-progress span { display: block; height: 100%; background: var(--tech-accent); transition: width 0.1s linear; }
 .tech-article { display: grid; gap: 26px; }
 .tech-article-head { display: grid; gap: 12px; padding-bottom: 24px; border-bottom: 1px solid var(--tech-line); }
+.tech-article-kicker-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .tech-back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--tech-fg-dim); font-size: 12px; width: fit-content; }
 .tech-back-link:hover { color: var(--tech-fg); }
+.tech-language-switch {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  border: 1px solid var(--tech-line); border-radius: 7px; background: var(--tech-bg-soft);
+}
+.tech-language-switch > svg { margin: 0 5px 0 4px; color: var(--tech-fg-dim); }
+.tech-language-switch button {
+  min-height: 28px; padding: 0 9px; border-radius: 5px;
+  color: var(--tech-fg-dim); font-size: 11px; white-space: nowrap;
+}
+.tech-language-switch button:hover:not(:disabled) { background: var(--tech-bg-elev); color: var(--tech-fg); }
+.tech-language-switch button.is-active { background: var(--tech-bg-elev); color: var(--tech-fg); box-shadow: 0 0 0 1px var(--tech-line); }
+.tech-language-switch button:disabled { opacity: 0.34; cursor: not-allowed; }
+.tech-language-short { display: none; }
 .tech-article-head h1 { margin: 0; font-family: var(--tech-serif); font-size: clamp(38px, 5.4vw, 62px); font-weight: 500; line-height: 1.05; }
 .tech-article-lead { margin: 0; max-width: 64ch; color: var(--tech-fg-muted); font-size: 15.5px; line-height: 1.8; }
 .tech-article-meta { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+.tech-translation-note { color: var(--tech-fg-dim); font-family: var(--tech-mono); font-size: 10px; }
+.tech-translation-notice {
+  margin: 0 !important; padding: 9px 11px; border: 1px solid var(--tech-line);
+  border-radius: 6px; background: var(--tech-bg-soft); color: var(--tech-fg-muted) !important;
+  font-size: 11.5px !important; line-height: 1.65 !important;
+}
 .tech-tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .tech-tag-row a { padding: 3px 8px; border: 1px solid var(--tech-line); border-radius: 4px; color: var(--tech-fg-muted); font-size: 11px; }
 .tech-tag-row a:hover { border-color: var(--tech-accent); color: var(--tech-accent); }
@@ -267,8 +287,28 @@ html[data-tech-theme="light"] .tech-app {
 .tech-article-body .markdown-body h4 { font-family: var(--tech-serif); font-weight: 500; line-height: 1.25; letter-spacing: 0; }
 .tech-article-body .markdown-body h2 { margin: 44px 0 14px; padding-top: 18px; border-top: 1px solid var(--tech-line); font-size: 30px; }
 .tech-article-body .markdown-body h3 { margin: 30px 0 10px; font-size: 23px; }
-.tech-article-body .markdown-body p { margin: 0 0 16px; }
+.tech-article-body .markdown-body p { margin: 0 0 16px; color: inherit; }
+.tech-article-body .markdown-body blockquote p { color: inherit; }
 .tech-article-body .markdown-body a { color: var(--tech-accent); text-decoration: underline; text-underline-offset: 3px; }
+.tech-article-body .markdown-body a.wiki-link {
+  position: relative; text-decoration-color: color-mix(in srgb, var(--tech-accent) 48%, transparent);
+  text-decoration-style: dotted;
+}
+.tech-article-body .markdown-body a.wiki-link::after {
+  content: "中文维基百科 · " attr(data-wiki-title);
+  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30;
+  width: max-content; max-width: min(280px, 72vw); padding: 7px 9px;
+  border: 1px solid var(--tech-line-strong); border-radius: 6px;
+  background: var(--tech-bg-elev); color: var(--tech-fg-muted);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.22);
+  font-size: 10.5px; line-height: 1.45; text-decoration: none;
+  opacity: 0; pointer-events: none; transform: translateY(3px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.tech-article-body .markdown-body a.wiki-link:hover::after,
+.tech-article-body .markdown-body a.wiki-link:focus-visible::after {
+  opacity: 1; transform: translateY(0);
+}
 .tech-article-body .markdown-body ul,
 .tech-article-body .markdown-body ol { padding-left: 1.35em; }
 .tech-article-body .markdown-body li { margin: 6px 0; }
@@ -278,7 +318,8 @@ html[data-tech-theme="light"] .tech-app {
 }
 .tech-article-body .markdown-body code { font-family: var(--tech-mono); font-size: 0.88em; }
 .tech-article-body .markdown-body :not(pre) > code {
-  padding: 2px 6px; border: 1px solid var(--tech-line); border-radius: 4px; background: var(--tech-bg-soft);
+  padding: 2px 6px; border: 1px solid var(--tech-line); border-radius: 4px;
+  background: var(--tech-bg-soft); color: inherit;
 }
 .tech-article-body .markdown-body pre.code-block {
   margin: 20px 0; padding: 16px 18px; overflow-x: auto;
@@ -305,6 +346,89 @@ html[data-tech-theme="light"] .tech-article-body .markdown-body pre.code-block {
 .tech-article-nav strong { font-size: 13.5px; font-weight: 500; }
 .tech-article-nav .is-next { text-align: right; }
 .tech-article-nav .is-next span { justify-content: flex-end; }
+
+/* ── 文章评论 ── */
+.article-comments {
+  display: grid; gap: 18px; margin-top: 18px; padding-top: 30px;
+  border-top: 1px solid var(--tech-line);
+}
+.article-comments-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.article-comments-head h2 { margin: 4px 0 0; font-family: var(--tech-serif); font-size: 30px; font-weight: 500; }
+.article-comments-user { display: flex; align-items: center; gap: 8px; color: var(--tech-fg-muted); font-size: 11.5px; }
+.article-comments-user img { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--tech-line); }
+.article-comments-user button {
+  width: 30px; height: 30px; display: grid; place-items: center;
+  border-radius: 6px; color: var(--tech-fg-dim);
+}
+.article-comments-user button:hover { background: var(--tech-bg-soft); color: var(--tech-fg); }
+.article-comments-login {
+  width: fit-content; min-height: 42px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 0 14px; border: 1px solid var(--tech-line-strong); border-radius: 7px;
+  color: var(--tech-fg); font-size: 12.5px;
+}
+.article-comments-login:hover { border-color: var(--tech-accent); color: var(--tech-accent); }
+.article-comment-composer {
+  overflow: hidden; border: 1px solid var(--tech-line); border-radius: 8px; background: var(--tech-bg-elev);
+}
+.article-comment-composer textarea {
+  width: 100%; min-height: 108px; resize: vertical; display: block;
+  padding: 13px 14px; border: 0; outline: none; background: transparent;
+  color: var(--tech-fg); font: inherit; font-size: 13px; line-height: 1.75;
+}
+.article-comment-composer textarea::placeholder { color: var(--tech-fg-dim); }
+.article-comment-composer-foot {
+  min-height: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 7px 9px 7px 14px; border-top: 1px solid var(--tech-line); color: var(--tech-fg-dim); font-size: 10px;
+}
+.article-comment-composer-foot button {
+  min-height: 34px; display: inline-flex; align-items: center; gap: 7px;
+  padding: 0 12px; border-radius: 6px; background: var(--tech-btn-bg); color: var(--tech-btn-fg); font-size: 11.5px;
+}
+.article-comment-composer-foot button:disabled { opacity: 0.45; cursor: not-allowed; }
+.article-comments-notice,
+.article-comments-error,
+.article-comments-empty,
+.article-comments-unavailable { margin: 0; font-size: 12px; line-height: 1.65; }
+.article-comments-notice { color: var(--tech-accent); }
+.article-comments-error { color: #e08b82; }
+html[data-tech-theme="light"] .article-comments-error { color: #9b3832; }
+.article-comments-empty { color: var(--tech-fg-dim); }
+.article-comments-unavailable {
+  padding: 10px 12px; border: 1px solid var(--tech-line);
+  border-radius: 7px; background: var(--tech-bg-soft); color: var(--tech-fg-muted);
+}
+.article-comment-list { list-style: none; display: grid; gap: 0; margin: 0; padding: 0; }
+.article-comment-list > li {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 11px;
+  padding: 17px 0; border-top: 1px solid var(--tech-line);
+}
+.article-comment-list > li > img {
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--tech-line); object-fit: cover;
+}
+.article-comment-body { min-width: 0; display: grid; gap: 8px; }
+.article-comment-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-height: 18px; }
+.article-comment-meta strong { font-size: 12.5px; font-weight: 600; }
+.article-comment-meta span,
+.article-comment-meta time { color: var(--tech-fg-dim); font-size: 10.5px; }
+.article-comment-meta button {
+  margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center;
+  border-radius: 6px; color: var(--tech-fg-dim);
+}
+.article-comment-meta button:hover { background: var(--tech-bg-soft); color: #e08b82; }
+.article-comment-text.markdown-body {
+  max-width: none; color: var(--tech-fg-muted); font-family: var(--tech-sans); font-size: 13px; line-height: 1.75;
+}
+.article-comment-text.markdown-body p { margin: 0 0 9px; color: inherit; }
+.article-comment-text.markdown-body p:last-child { margin-bottom: 0; }
+.article-comment-text.markdown-body a { color: var(--tech-accent); text-decoration: underline; text-underline-offset: 2px; }
+.article-comment-text.markdown-body :not(pre) > code {
+  padding: 1px 5px; border: 1px solid var(--tech-line); border-radius: 4px;
+  background: var(--tech-bg-soft); color: inherit; font-family: var(--tech-mono); font-size: 0.9em;
+}
+.article-comment-text.markdown-body pre.code-block {
+  margin: 12px 0; padding: 13px; overflow-x: auto; border: 1px solid var(--tech-line);
+  border-radius: 7px; background: #07090a; color: #e6ecea; font-size: 11.5px;
+}
 
 /* ── 关于 / 作品 ── */
 .tech-prose { max-width: 72ch; color: var(--tech-fg-muted); font-size: 15px; line-height: 1.9; }
@@ -345,6 +469,15 @@ html[data-tech-theme="light"] .tech-article-body .markdown-body pre.code-block {
   .tech-collection-grid, .tech-repo-grid { grid-template-columns: minmax(0, 1fr); }
   .tech-article-head h1 { font-size: clamp(32px, 9vw, 44px); }
   .tech-article-nav { grid-template-columns: minmax(0, 1fr); }
+  .tech-article-kicker-row { align-items: flex-start; }
+  .tech-language-switch button { width: 44px; min-height: 44px; padding: 0; }
+  .tech-language-long { display: none; }
+  .tech-language-short { display: inline; }
+  .article-comments-head { align-items: flex-start; }
+  .article-comments-user span { display: none; }
+  .article-comments-login,
+  .article-comment-composer-foot button { min-height: 44px; }
+  .article-comment-composer-foot { padding-block: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

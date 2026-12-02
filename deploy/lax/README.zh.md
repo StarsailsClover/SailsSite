@@ -27,6 +27,29 @@
 5. `systemctl restart sails-site`，再检测 `/healthz`、公开文章和两个域名的 TLS。
 6. 只保留当前和上一版静态发布，删除更旧目录。
 
+## 翻译与 Wiki 定时任务
+
+技术站文章会在中文标题、简介或正文 hash 变化后，由
+`sails-translate.service` 重新生成英语和韩语译文。词表为空时，同一任务会
+初始化工程词表与默认常见词黑名单。
+
+1. 在 `/etc/sails-site.env` 配置 `TRANSLATE_BASE_URL`、`TRANSLATE_API_KEY`
+   和 `TRANSLATE_MODEL`。
+2. 将 `sails-translate.service` 与 `sails-translate.timer` 安装到
+   `/etc/systemd/system/`。
+3. 执行 `systemctl daemon-reload`、`systemctl enable --now sails-translate.timer`。
+4. 可用 `systemctl start sails-translate.service` 立即执行一次，并用
+   `journalctl -u sails-translate.service -n 50 --no-pager` 检查结果。
+5. 词表规则更新后可执行
+   `sudo -u sails-site node server/wiki-sync.mjs`，强制合并最新别名与禁词。
+
+## GitHub 评论登录
+
+GitHub OAuth App 使用回调
+`https://sails.oxygenai.top/api/v1/auth/github/callback`。将
+`GITHUB_CLIENT_ID` 与 `GITHUB_CLIENT_SECRET` 写入
+`/etc/sails-site.env` 后重启 `sails-site.service`。凭据不得写入仓库。
+
 上传媒体支持 WebP 图片、MP4/WebM/MOV 视频，以及
 MP3/M4A/AAC/WAV/OGG/FLAC 音频。音频先验证文件签名与可解析时长，再由
 Node 提供带 HTTP Range 的同源播放；生产依赖必须包含 `music-metadata` 与

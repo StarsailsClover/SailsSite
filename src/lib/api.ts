@@ -230,6 +230,56 @@ export type NeteaseSongDraft = NeteaseSongSummary & {
   genre: string;
 };
 
+export type WikiTerm = {
+  term: string;
+  pageTitle: string;
+  pageId: number | null;
+  priority: number;
+};
+
+export type CommentAuthor = {
+  id: string;
+  login: string;
+  name: string;
+  avatarUrl: string;
+  status?: "active" | "banned";
+};
+
+export type ArticleComment = {
+  id: string;
+  postId: string;
+  parentId: string | null;
+  status: "pending" | "visible" | "hidden";
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  bodyMarkdown: string;
+  bodyHtml: string;
+  user: CommentAuthor;
+  postTitle?: string;
+  postSlug?: string;
+};
+
+export type CommentSessionUser = {
+  login: string;
+  name: string;
+  avatarUrl: string;
+};
+
+export type PostTranslationInfo = { lang: string; translatedAt: string };
+
+export type WikiBlocklistEntry = {
+  term: string;
+  reason: string;
+  createdAt: string;
+};
+
+export type AdminWikiSettings = {
+  terms: WikiTerm[];
+  blocklist: WikiBlocklistEntry[];
+  missing?: string[];
+};
+
 export type GitHubOverview = {
   profile: {
     login: string;
@@ -387,6 +437,145 @@ export async function getPost(slug: string) {
     `/api/v1/posts/${encodeURIComponent(slug)}`,
   );
   return data.post;
+}
+
+export async function getPostWithTranslation(slug: string, lang = "zh") {
+  return request<{ post: Post; lang: string; translations: PostTranslationInfo[] }>(
+    `/api/v1/posts/${encodeURIComponent(slug)}?lang=${encodeURIComponent(lang)}`,
+  );
+}
+
+export async function listWikiTerms() {
+  const data = await request<{ terms: WikiTerm[] }>("/api/v1/wiki/terms");
+  return data.terms;
+}
+
+export async function listAdminComments(
+  csrfToken: string,
+  params: { status?: string; limit?: number } = {},
+) {
+  const search = new URLSearchParams();
+  search.set("status", params.status || "pending");
+  search.set("limit", String(params.limit || 100));
+  const data = await request<{ comments: ArticleComment[] }>(
+    `/api/v1/admin/comments?${search}`,
+    {},
+    csrfToken,
+  );
+  return data.comments;
+}
+
+export async function setAdminCommentStatus(
+  csrfToken: string,
+  id: string,
+  status: "pending" | "visible" | "hidden",
+) {
+  const data = await request<{ comment: ArticleComment }>(
+    `/api/v1/admin/comments/${encodeURIComponent(id)}/status`,
+    { method: "POST", body: jsonBody({ status }) },
+    csrfToken,
+  );
+  return data.comment;
+}
+
+export async function setCommentUserStatus(
+  csrfToken: string,
+  userId: string,
+  status: "active" | "banned",
+) {
+  const data = await request<{ user: CommentAuthor & { lastSeenAt?: string } }>(
+    `/api/v1/admin/comment-users/${encodeURIComponent(userId)}/status`,
+    { method: "POST", body: jsonBody({ status }) },
+    csrfToken,
+  );
+  return data.user;
+}
+
+export async function getAdminWikiSettings(csrfToken: string) {
+  return request<AdminWikiSettings>(
+    "/api/v1/admin/wiki/terms",
+    {},
+    csrfToken,
+  );
+}
+
+export async function saveAdminWikiTerms(
+  csrfToken: string,
+  terms: WikiTerm[],
+) {
+  const data = await request<{ terms: WikiTerm[] }>(
+    "/api/v1/admin/wiki/terms",
+    { method: "PUT", body: jsonBody({ terms }) },
+    csrfToken,
+  );
+  return data.terms;
+}
+
+export async function bootstrapAdminWiki(csrfToken: string) {
+  return request<AdminWikiSettings>(
+    "/api/v1/admin/wiki/bootstrap",
+    { method: "POST", body: "{}" },
+    csrfToken,
+  );
+}
+
+export async function addAdminWikiBlocklist(
+  csrfToken: string,
+  term: string,
+  reason: string,
+) {
+  const data = await request<{ blocklist: WikiBlocklistEntry[] }>(
+    "/api/v1/admin/wiki/blocklist",
+    { method: "POST", body: jsonBody({ term, reason }) },
+    csrfToken,
+  );
+  return data.blocklist;
+}
+
+export async function removeAdminWikiBlocklist(
+  csrfToken: string,
+  term: string,
+) {
+  const data = await request<{ blocklist: WikiBlocklistEntry[] }>(
+    `/api/v1/admin/wiki/blocklist/${encodeURIComponent(term)}`,
+    { method: "DELETE", body: "{}" },
+    csrfToken,
+  );
+  return data.blocklist;
+}
+
+export async function listComments(postSlug: string) {
+  const data = await request<{ comments: ArticleComment[] }>(
+    `/api/v1/comments?post=${encodeURIComponent(postSlug)}`,
+  );
+  return data.comments;
+}
+
+export async function createComment(input: {
+  postSlug: string;
+  body: string;
+  parentId?: string | null;
+}) {
+  const data = await request<{ comment: ArticleComment }>("/api/v1/comments", {
+    method: "POST",
+    body: jsonBody(input),
+  });
+  return data.comment;
+}
+
+export async function deleteComment(id: string) {
+  await request<null>(`/api/v1/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function getCommentSession() {
+  return request<{
+    user: CommentSessionUser | null;
+    authConfigured: boolean;
+  }>("/api/v1/auth/session");
+}
+
+export async function logoutCommentSession() {
+  await request<null>("/api/v1/auth/logout", { method: "POST", body: "{}" });
 }
 
 export async function getWeather() {

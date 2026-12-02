@@ -112,7 +112,6 @@ export default function TechHome() {
         {!loading && posts.length === 0 && (
           <div className="tech-empty">
             <strong>还没有公开文章。</strong>
-            <p>在 sails-gg.oxygenai.top 的编辑器里写下第一篇技术笔记，发布后会出现在这里。</p>
           </div>
         )}
         <ul className="tech-post-list">

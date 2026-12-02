@@ -452,6 +452,79 @@ export class SiteDatabase {
         FOREIGN KEY(playlist_id) REFERENCES music_playlists(id)
       );
 
+      CREATE TABLE IF NOT EXISTS wiki_terms (
+        term TEXT PRIMARY KEY,
+        page_title TEXT NOT NULL,
+        page_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'enabled',
+        priority INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wiki_term_blocklist (
+        term TEXT PRIMARY KEY,
+        reason TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS comment_users (
+        id TEXT PRIMARY KEY,
+        github_id INTEGER NOT NULL UNIQUE,
+        login TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        avatar_url TEXT NOT NULL DEFAULT '',
+        github_created_at TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS comments (
+        id TEXT PRIMARY KEY,
+        post_id TEXT NOT NULL,
+        channel TEXT NOT NULL DEFAULT 'tech',
+        parent_id TEXT,
+        user_id TEXT NOT NULL,
+        body_markdown TEXT NOT NULL,
+        body_html TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        deleted_at TEXT,
+        FOREIGN KEY(post_id) REFERENCES posts(id),
+        FOREIGN KEY(user_id) REFERENCES comment_users(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS comment_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        last_seen INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS oauth_states (
+        state TEXT PRIMARY KEY,
+        code_verifier TEXT NOT NULL,
+        return_to TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS post_translations (
+        post_id TEXT NOT NULL,
+        lang TEXT NOT NULL,
+        source_hash TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        body_markdown TEXT NOT NULL,
+        model TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ready',
+        translated_at TEXT NOT NULL,
+        PRIMARY KEY(post_id, lang)
+      );
+
       CREATE INDEX IF NOT EXISTS idx_posts_public ON posts(status, published_at, deleted_at);
       CREATE INDEX IF NOT EXISTS idx_posts_updated ON posts(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_revisions_post ON post_revisions(post_id, version DESC);
@@ -468,6 +541,14 @@ export class SiteDatabase {
         ON music_playlists(status, sort_order, deleted_at);
       CREATE INDEX IF NOT EXISTS idx_music_playlist_tracks
         ON music_playlist_tracks(playlist_id, position, deleted_at);
+      CREATE INDEX IF NOT EXISTS idx_comments_post
+        ON comments(post_id, status, created_at);
+      CREATE INDEX IF NOT EXISTS idx_comment_sessions_expiry
+        ON comment_sessions(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_oauth_states_expiry
+        ON oauth_states(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_post_translations_lang
+        ON post_translations(lang, translated_at);
     `);
 
     // 旧库补列：channel 区分 primaai 个人站与 oxygenai 技术博客。
@@ -1811,6 +1892,454 @@ export class SiteDatabase {
       .run(JSON.stringify(value), nowIso());
     this.audit("music.integrations.update", username, {});
     return value;
+  }
+
+  // ── 中文维基词表 ──
+  listAllWikiTerms() {
+    return this.db
+      .prepare(
+        `SELECT term, page_title, page_id, priority
+         FROM wiki_terms
+         WHERE status = 'enabled'
+         ORDER BY priority DESC, length(term) DESC`,
+      )
+      .all()
+      .map((row) => ({
+        term: row.term,
+        pageTitle: row.page_title,
+        pageId: row.page_id ?? null,
+        priority: Number(row.priority ?? 0),
+      }));
+  }
+
+  listWikiTerms() {
+    return this.db
+      .prepare(
+        `SELECT w.term, w.page_title, w.page_id, w.priority
+         FROM wiki_terms w
+         LEFT JOIN wiki_term_blocklist b ON b.term = w.term
+         WHERE w.status = 'enabled' AND b.term IS NULL
+         ORDER BY w.priority DESC, length(w.term) DESC`,
+      )
+      .all()
+      .map((row) => ({
+        term: row.term,
+        pageTitle: row.page_title,
+        pageId: row.page_id ?? null,
+        priority: Number(row.priority ?? 0),
+      }));
+  }
+
+  listWikiBlocklist() {
+    return this.db
+      .prepare("SELECT term, reason, created_at FROM wiki_term_blocklist ORDER BY created_at DESC")
+      .all()
+      .map((row) => ({ term: row.term, reason: row.reason, createdAt: row.created_at }));
+  }
+
+  replaceWikiTerms(items, username = "admin") {
+    const timestamp = nowIso();
+    const upsert = this.db.prepare(
+      `INSERT INTO wiki_terms (term, page_title, page_id, status, priority, updated_at)
+       VALUES (?, ?, ?, 'enabled', ?, ?)
+       ON CONFLICT(term) DO UPDATE SET
+         page_title = excluded.page_title,
+         page_id = excluded.page_id,
+         status = 'enabled',
+         priority = excluded.priority,
+         updated_at = excluded.updated_at`,
+    );
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db
+        .prepare("UPDATE wiki_terms SET status = 'disabled', updated_at = ?")
+        .run(timestamp);
+      for (const item of items) {
+        upsert.run(
+          item.term,
+          item.pageTitle,
+          item.pageId ?? null,
+          Number(item.priority) || 0,
+          timestamp,
+        );
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    this.audit("wiki.terms.replace", username, { count: items.length });
+    return this.listWikiTerms();
+  }
+
+  addWikiBlocklist(term, reason = "", username = "admin") {
+    const value = String(term || "").trim().slice(0, 60);
+    if (!value) throw new ValidationError("词条不能为空");
+    this.db
+      .prepare(
+        `INSERT INTO wiki_term_blocklist (term, reason, created_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(term) DO UPDATE SET reason = excluded.reason`,
+      )
+      .run(value, String(reason || "").slice(0, 200), nowIso());
+    this.audit("wiki.blocklist.add", username, { term: value });
+    return this.listWikiBlocklist();
+  }
+
+  addWikiBlocklistMany(terms, reason = "", username = "admin") {
+    const values = [...new Set(
+      terms
+        .map((term) => String(term || "").trim().slice(0, 60))
+        .filter(Boolean),
+    )];
+    if (values.length === 0) return this.listWikiBlocklist();
+    const insert = this.db.prepare(
+      `INSERT INTO wiki_term_blocklist (term, reason, created_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(term) DO UPDATE SET reason = excluded.reason`,
+    );
+    const timestamp = nowIso();
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const term of values) {
+        insert.run(term, String(reason || "").slice(0, 200), timestamp);
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    this.audit("wiki.blocklist.add_many", username, { count: values.length });
+    return this.listWikiBlocklist();
+  }
+
+  removeWikiBlocklist(term, username = "admin") {
+    this.db.prepare("DELETE FROM wiki_term_blocklist WHERE term = ?").run(String(term || "").trim());
+    this.audit("wiki.blocklist.remove", username, { term: String(term || "") });
+    return this.listWikiBlocklist();
+  }
+
+  // ── GitHub 评论 ──
+  upsertCommentUser(profile) {
+    const timestamp = nowIso();
+    const existing = this.db
+      .prepare("SELECT * FROM comment_users WHERE github_id = ?")
+      .get(profile.githubId);
+    if (existing) {
+      this.db
+        .prepare(
+          `UPDATE comment_users SET login = ?, name = ?, avatar_url = ?, last_seen_at = ?
+           WHERE id = ?`,
+        )
+        .run(profile.login, profile.name || "", profile.avatarUrl || "", timestamp, existing.id);
+      return this.getCommentUser(existing.id);
+    }
+    const id = `cuser_${randomUUID()}`;
+    this.db
+      .prepare(
+        `INSERT INTO comment_users (
+          id, github_id, login, name, avatar_url, github_created_at, status, created_at, last_seen_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      )
+      .run(
+        id,
+        profile.githubId,
+        profile.login,
+        profile.name || "",
+        profile.avatarUrl || "",
+        profile.githubCreatedAt || null,
+        timestamp,
+        timestamp,
+      );
+    return this.getCommentUser(id);
+  }
+
+  getCommentUser(id) {
+    const row = this.db.prepare("SELECT * FROM comment_users WHERE id = ?").get(id);
+    if (!row) return null;
+    return {
+      id: row.id,
+      githubId: row.github_id,
+      login: row.login,
+      name: row.name,
+      avatarUrl: row.avatar_url,
+      githubCreatedAt: row.github_created_at,
+      status: row.status,
+      createdAt: row.created_at,
+      lastSeenAt: row.last_seen_at,
+    };
+  }
+
+  setCommentUserStatus(id, status, username = "admin") {
+    if (!["active", "banned"].includes(status)) {
+      throw new ValidationError("无效的用户状态");
+    }
+    const next = status;
+    this.db.prepare("UPDATE comment_users SET status = ? WHERE id = ?").run(next, id);
+    if (next === "banned") {
+      this.db
+        .prepare("UPDATE comments SET status = 'hidden', updated_at = ? WHERE user_id = ? AND status = 'pending'")
+        .run(nowIso(), id);
+    }
+    this.audit("comments.user.status", username, { userId: id, status: next });
+    return this.getCommentUser(id);
+  }
+
+  createCommentSession(tokenHash, userId, ttlMs = 30 * 24 * 3600 * 1000) {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO comment_sessions (token_hash, user_id, created_at, last_seen, expires_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(tokenHash, userId, now, now, now + ttlMs);
+  }
+
+  getCommentSession(tokenHash) {
+    const row = this.db
+      .prepare("SELECT * FROM comment_sessions WHERE token_hash = ? AND expires_at > ?")
+      .get(tokenHash, Date.now());
+    if (!row) return null;
+    this.db.prepare("UPDATE comment_sessions SET last_seen = ? WHERE token_hash = ?").run(Date.now(), tokenHash);
+    return { userId: row.user_id, expiresAt: row.expires_at };
+  }
+
+  deleteCommentSession(tokenHash) {
+    this.db.prepare("DELETE FROM comment_sessions WHERE token_hash = ?").run(tokenHash);
+  }
+
+  createOauthState(state, codeVerifier, returnTo, ttlMs = 10 * 60 * 1000) {
+    const now = Date.now();
+    this.db.prepare("DELETE FROM oauth_states WHERE expires_at <= ?").run(now);
+    this.db
+      .prepare(
+        "INSERT INTO oauth_states (state, code_verifier, return_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(state, codeVerifier, returnTo, now, now + ttlMs);
+  }
+
+  consumeOauthState(state) {
+    const row = this.db
+      .prepare("SELECT * FROM oauth_states WHERE state = ? AND expires_at > ?")
+      .get(String(state || ""), Date.now());
+    if (!row) return null;
+    this.db.prepare("DELETE FROM oauth_states WHERE state = ?").run(row.state);
+    return { codeVerifier: row.code_verifier, returnTo: row.return_to };
+  }
+
+  createComment({ postId, channel, userId, parentId, bodyMarkdown, status = "pending" }) {
+    const id = `comment_${randomUUID()}`;
+    const timestamp = nowIso();
+    this.db
+      .prepare(
+        `INSERT INTO comments (
+          id, post_id, channel, parent_id, user_id, body_markdown, body_html, status,
+          created_at, updated_at, version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      )
+      .run(
+        id,
+        postId,
+        channel,
+        parentId || null,
+        userId,
+        bodyMarkdown,
+        renderMarkdown(bodyMarkdown),
+        status,
+        timestamp,
+        timestamp,
+      );
+    return this.getComment(id);
+  }
+
+  getComment(id) {
+    const row = this.db
+      .prepare(
+        `SELECT c.*, u.login, u.name AS user_name, u.avatar_url
+         FROM comments c JOIN comment_users u ON u.id = c.user_id
+         WHERE c.id = ? AND c.deleted_at IS NULL`,
+      )
+      .get(id);
+    return row ? this.rowToComment(row) : null;
+  }
+
+  rowToComment(row, { includeBody = true } = {}) {
+    return {
+      id: row.id,
+      postId: row.post_id,
+      parentId: row.parent_id,
+      status: row.status,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      version: row.version,
+      bodyMarkdown: includeBody ? row.body_markdown : "",
+      bodyHtml: includeBody ? row.body_html : "",
+      user: {
+        id: row.user_id,
+        login: row.login,
+        name: row.user_name || row.login,
+        avatarUrl: row.avatar_url,
+      },
+    };
+  }
+
+  listComments(postId, limit = 100) {
+    const safeLimit = Math.min(200, Math.max(1, Number(limit) || 100));
+    return this.db
+      .prepare(
+        `SELECT c.*, u.login, u.name AS user_name, u.avatar_url
+         FROM comments c JOIN comment_users u ON u.id = c.user_id
+         WHERE c.post_id = ? AND c.status = 'visible' AND c.deleted_at IS NULL
+         ORDER BY c.created_at ASC LIMIT ?`,
+      )
+      .all(postId, safeLimit)
+      .map((row) => this.rowToComment(row));
+  }
+
+  hasVisibleComment(userId) {
+    const row = this.db
+      .prepare(
+        `SELECT 1 AS ok
+         FROM comments
+         WHERE user_id = ? AND status = 'visible' AND deleted_at IS NULL
+         LIMIT 1`,
+      )
+      .get(userId);
+    return Boolean(row);
+  }
+
+  countUserComments(userId) {
+    return this.db
+      .prepare("SELECT COUNT(*) AS count FROM comments WHERE user_id = ? AND deleted_at IS NULL")
+      .get(userId).count;
+  }
+
+  listAdminComments({ status = "", limit = 100, channel = "" } = {}) {
+    const clauses = ["c.deleted_at IS NULL"];
+    const params = [];
+    if (status && status !== "all") {
+      clauses.push("c.status = ?");
+      params.push(status);
+    }
+    if (channel) {
+      clauses.push("p.channel = ?");
+      params.push(channel);
+    }
+    params.push(Math.min(200, Math.max(1, Number(limit) || 100)));
+    return this.db
+      .prepare(
+        `SELECT c.*, u.login, u.name AS user_name, u.avatar_url, u.status AS user_status,
+                p.title AS post_title, p.slug AS post_slug
+         FROM comments c
+         JOIN comment_users u ON u.id = c.user_id
+         JOIN posts p ON p.id = c.post_id
+         WHERE ${clauses.join(" AND ")}
+         ORDER BY c.created_at DESC LIMIT ?`,
+      )
+      .all(...params)
+      .map((row) => {
+        const comment = this.rowToComment(row);
+        return {
+          ...comment,
+          postTitle: row.post_title,
+          postSlug: row.post_slug,
+          user: {
+            ...comment.user,
+            status: row.user_status,
+          },
+        };
+      });
+  }
+
+  setCommentStatus(id, status, username = "admin") {
+    if (!["pending", "visible", "hidden"].includes(status)) {
+      throw new ValidationError("无效的评论状态");
+    }
+    const next = status;
+    const row = this.db.prepare("SELECT * FROM comments WHERE id = ? AND deleted_at IS NULL").get(id);
+    if (!row) throw new NotFoundError("评论不存在");
+    this.db
+      .prepare("UPDATE comments SET status = ?, updated_at = ?, version = version + 1 WHERE id = ?")
+      .run(next, nowIso(), id);
+    this.audit("comments.status", username, { commentId: id, status: next });
+    return this.getComment(id);
+  }
+
+  deleteOwnComment(id, userId) {
+    const row = this.db.prepare("SELECT * FROM comments WHERE id = ? AND deleted_at IS NULL").get(id);
+    if (!row) throw new NotFoundError("评论不存在");
+    if (row.user_id !== userId) throw new ConflictError("只能删除自己的评论");
+    const timestamp = nowIso();
+    this.db
+      .prepare("UPDATE comments SET deleted_at = ?, updated_at = ?, version = version + 1 WHERE id = ?")
+      .run(timestamp, timestamp, id);
+  }
+
+  // ── 文章翻译 ──
+  getPostTranslation(postId, lang) {
+    const row = this.db
+      .prepare("SELECT * FROM post_translations WHERE post_id = ? AND lang = ?")
+      .get(postId, lang);
+    if (!row) return null;
+    return {
+      postId: row.post_id,
+      lang: row.lang,
+      sourceHash: row.source_hash,
+      title: row.title,
+      description: row.description,
+      bodyMarkdown: row.body_markdown,
+      model: row.model,
+      status: row.status,
+      translatedAt: row.translated_at,
+    };
+  }
+
+  listPostTranslations(postId) {
+    return this.db
+      .prepare("SELECT lang, source_hash, translated_at, status FROM post_translations WHERE post_id = ?")
+      .all(postId)
+      .map((row) => ({
+        lang: row.lang,
+        sourceHash: row.source_hash,
+        translatedAt: row.translated_at,
+        status: row.status,
+      }));
+  }
+
+  upsertPostTranslation({ postId, lang, sourceHash, title, description, bodyMarkdown, model, status = "ready" }) {
+    this.db
+      .prepare(
+        `INSERT INTO post_translations (
+          post_id, lang, source_hash, title, description, body_markdown, model, status, translated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(post_id, lang) DO UPDATE SET
+          source_hash = excluded.source_hash,
+          title = excluded.title,
+          description = excluded.description,
+          body_markdown = excluded.body_markdown,
+          model = excluded.model,
+          status = excluded.status,
+          translated_at = excluded.translated_at`,
+      )
+      .run(postId, lang, sourceHash, title, description, bodyMarkdown, model, status, nowIso());
+  }
+
+  listTechPostsForTranslation() {
+    return this.db
+      .prepare(
+        `SELECT id, title, excerpt, body_markdown, updated_at
+         FROM posts
+         WHERE channel = 'tech' AND status = 'published' AND deleted_at IS NULL
+         ORDER BY updated_at DESC`,
+      )
+      .all()
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        description: row.excerpt,
+        bodyMarkdown: row.body_markdown,
+        updatedAt: row.updated_at,
+      }));
   }
 
   addMedia(record) {

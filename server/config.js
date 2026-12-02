@@ -40,6 +40,17 @@ export function loadConfig(overrides = {}) {
     sessionMaxAgeMs: 14 * 24 * 60 * 60 * 1000,
     sessionIdleMs: 8 * 60 * 60 * 1000,
     apiVersion: "1",
+    commentSessionCookieName: "sails_comment",
+    commentSessionMaxAgeMs: 30 * 24 * 60 * 60 * 1000,
+    githubClientId: process.env.GITHUB_CLIENT_ID || "",
+    githubClientSecret: process.env.GITHUB_CLIENT_SECRET || "",
+    githubOAuthCallback:
+      process.env.GITHUB_OAUTH_CALLBACK ||
+      "https://sails.oxygenai.top/api/v1/auth/github/callback",
+    translateBaseUrl:
+      process.env.TRANSLATE_BASE_URL || "https://api.n0th1n3ssd0ma1n.top",
+    translateApiKey: process.env.TRANSLATE_API_KEY || "",
+    translateModel: process.env.TRANSLATE_MODEL || "deepseek-v4-flash",
     jsonLimit: 2 * 1024 * 1024,
     uploadLimit: 20 * 1024 * 1024,
     mediaLimit: 200 * 1024 * 1024,

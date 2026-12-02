@@ -13,7 +13,9 @@
     "server": "node server/index.js",
     "server:dev": "node --watch server/index.js",
     "test:server": "node --test server/*.test.js",
-    "test:lyrics": "node --experimental-strip-types --test src/lib/lyrics.test.ts"
+    "test:lyrics": "node --experimental-strip-types --test src/lib/lyrics.test.ts",
+    "translate:tech": "node server/translate-worker.mjs",
+    "wiki:sync": "node server/wiki-sync.mjs"
   },
   "dependencies": {
     "@applemusic-like-lyrics/core": "^0.6.0",

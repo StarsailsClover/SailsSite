@@ -1,0 +1,23 @@
+[Unit]
+Description=Translate Sails Tech articles and refresh Wiki terms
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sails-site
+Group=sails-site
+WorkingDirectory=/srv/sails-site/app
+EnvironmentFile=/etc/sails-site.env
+Environment=NODE_NO_WARNINGS=1
+ExecStart=/usr/bin/node /srv/sails-site/app/server/translate-worker.mjs
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/sails-site/data
+MemoryMax=512M
+TimeoutStartSec=15min
+Nice=10
+

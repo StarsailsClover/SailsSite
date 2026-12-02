@@ -3,6 +3,7 @@ import { LoaderCircle, X } from "lucide-react";
 import StudioEditor from "@/components/studio/StudioEditor";
 import StudioLogin from "@/components/studio/StudioLogin";
 import StudioCollections from "@/components/studio/StudioCollections";
+import StudioComments from "@/components/studio/StudioComments";
 import StudioMedia from "@/components/studio/StudioMedia";
 import StudioModeBar, { type StudioMode } from "@/components/studio/StudioModeBar";
 import StudioMusic from "@/components/studio/StudioMusic";
@@ -10,6 +11,7 @@ import StudioPlaylists from "@/components/studio/StudioPlaylists";
 import { detectChannel } from "@/lib/siteChannel";
 import StudioRail from "@/components/studio/StudioRail";
 import StudioSiteText from "@/components/studio/StudioSiteText";
+import StudioWiki from "@/components/studio/StudioWiki";
 import {
   createAdminPost,
   deleteAdminPost,
@@ -601,6 +603,20 @@ function StudioWorkspace({
             onExpired={onExpired}
           />
         </div>
+      )}
+      {mode === "comments" && channel === "tech" && (
+        <StudioComments
+          csrfToken={session.csrfToken}
+          onNotice={setNotice}
+          onExpired={onExpired}
+        />
+      )}
+      {mode === "wiki" && channel === "tech" && (
+        <StudioWiki
+          csrfToken={session.csrfToken}
+          onNotice={setNotice}
+          onExpired={onExpired}
+        />
       )}
       {notice && (
         <button type="button" className="studio-toast" onClick={() => setNotice("")}>

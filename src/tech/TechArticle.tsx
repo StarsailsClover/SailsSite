@@ -1,14 +1,56 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Languages,
+  LoaderCircle,
+} from "lucide-react";
 import MarkdownView from "@/components/MarkdownView";
-import { getPost, listPosts, type Post, type PostSummary } from "@/lib/api";
+import ArticleComments from "@/tech/ArticleComments";
+import {
+  getPostWithTranslation,
+  listPosts,
+  listWikiTerms,
+  type Post,
+  type PostSummary,
+  type PostTranslationInfo,
+  type WikiTerm,
+} from "@/lib/api";
 
 type TocItem = { id: string; text: string; level: number };
+type ArticleLanguage = "zh" | "en" | "ko";
+
+const languages: Array<{ value: ArticleLanguage; label: string; short: string }> = [
+  { value: "zh", label: "中文", short: "中" },
+  { value: "en", label: "English", short: "EN" },
+  { value: "ko", label: "한국어", short: "KO" },
+];
+
+function normalizeLanguage(value: string | null): ArticleLanguage {
+  return value === "en" || value === "ko" ? value : "zh";
+}
+
+function formatTranslationTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10);
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
 
 export default function TechArticle() {
   const { slug = "" } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedLanguage = normalizeLanguage(searchParams.get("lang"));
   const [post, setPost] = useState<Post | null>(null);
+  const [activeLanguage, setActiveLanguage] = useState<ArticleLanguage>("zh");
+  const [translations, setTranslations] = useState<PostTranslationInfo[]>([]);
+  const [wikiTerms, setWikiTerms] = useState<WikiTerm[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [neighbours, setNeighbours] = useState<{ prev?: PostSummary; next?: PostSummary }>({});
@@ -23,11 +65,15 @@ export default function TechArticle() {
     setError("");
     setToc([]);
     setActiveId("");
-    getPost(slug)
+    getPostWithTranslation(slug, requestedLanguage)
       .then((data) => {
         if (!active) return;
-        setPost(data);
-        document.title = `${data.title} · Sail's Tech. Blog`;
+        setPost(data.post);
+        setActiveLanguage(normalizeLanguage(data.lang));
+        setTranslations(data.translations || []);
+        document.title = `${data.post.title} · Sail's Tech. Blog`;
+        document.documentElement.lang =
+          data.lang === "en" ? "en" : data.lang === "ko" ? "ko" : "zh-CN";
       })
       .catch(() => {
         if (!active) return;
@@ -40,7 +86,19 @@ export default function TechArticle() {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [requestedLanguage, slug]);
+
+  useEffect(() => {
+    let active = true;
+    listWikiTerms()
+      .then((items) => {
+        if (active) setWikiTerms(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -82,7 +140,7 @@ export default function TechArticle() {
         },
         { rootMargin: "-96px 0px -65% 0px" },
       );
-      headings.forEach((heading) => observer.observe(heading));
+      headings.forEach((heading) => observer?.observe(heading));
     }, 120);
     return () => {
       window.clearTimeout(timer);
@@ -102,6 +160,20 @@ export default function TechArticle() {
   }, []);
 
   const published = useMemo(() => (post?.publishedAt || post?.createdAt || "").slice(0, 10), [post]);
+  const translationByLanguage = useMemo(
+    () => new Map(translations.map((item) => [item.lang, item])),
+    [translations],
+  );
+  const currentTranslation = translationByLanguage.get(activeLanguage);
+  const requestedTranslationMissing =
+    requestedLanguage !== "zh" && activeLanguage !== requestedLanguage;
+
+  const chooseLanguage = (language: ArticleLanguage) => {
+    const next = new URLSearchParams(searchParams);
+    if (language === "zh") next.delete("lang");
+    else next.set("lang", language);
+    setSearchParams(next, { replace: false });
+  };
 
   if (loading) {
     return (
@@ -132,10 +204,33 @@ export default function TechArticle() {
       </div>
 
       <header className="tech-article-head">
-        <Link className="tech-back-link" to="/articles">
-          <ArrowLeft size={14} />
-          全部文章
-        </Link>
+        <div className="tech-article-kicker-row">
+          <Link className="tech-back-link" to="/articles">
+            <ArrowLeft size={14} />
+            全部文章
+          </Link>
+          <div className="tech-language-switch" aria-label="文章语言">
+            <Languages size={14} aria-hidden="true" />
+            {languages.map((item) => {
+              const available =
+                item.value === "zh" || translationByLanguage.has(item.value);
+              return (
+                <button
+                  type="button"
+                  key={item.value}
+                  className={activeLanguage === item.value ? "is-active" : ""}
+                  onClick={() => chooseLanguage(item.value)}
+                  disabled={!available}
+                  aria-pressed={activeLanguage === item.value}
+                  title={available ? item.label : `${item.label} 译文尚未生成`}
+                >
+                  <span className="tech-language-long">{item.label}</span>
+                  <span className="tech-language-short">{item.short}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <p className="tech-eyebrow">
           {published} · {post.readingMinutes} min read
         </p>
@@ -149,12 +244,22 @@ export default function TechArticle() {
               </Link>
             ))}
           </span>
+          {activeLanguage !== "zh" && currentTranslation && (
+            <span className="tech-translation-note">
+              Machine translation · {formatTranslationTime(currentTranslation.translatedAt)}
+            </span>
+          )}
         </div>
+        {requestedTranslationMissing && (
+          <p className="tech-translation-notice" role="status">
+            该语言的新译文尚未就绪，当前显示中文原文。中文内容变化后，定时任务会自动更新译文。
+          </p>
+        )}
       </header>
 
       <div className="tech-article-layout">
         <div ref={bodyRef} className="tech-article-body">
-          <MarkdownView source={post.bodyMarkdown} />
+          <MarkdownView source={post.bodyMarkdown} wikiTerms={wikiTerms} />
         </div>
         {toc.length > 1 && (
           <aside className="tech-toc" aria-label="目录">
@@ -190,6 +295,8 @@ export default function TechArticle() {
           </Link>
         )}
       </nav>
+
+      <ArticleComments postSlug={post.slug} />
     </article>
   );
 }

@@ -1,4 +1,13 @@
-import { FileText, Images, Layers3, ListMusic, Music2, Type } from "lucide-react";
+import {
+  BookMarked,
+  FileText,
+  Images,
+  Layers3,
+  ListMusic,
+  MessageSquare,
+  Music2,
+  Type,
+} from "lucide-react";
 import type { SiteChannel } from "@/lib/siteChannel";
 
 export type StudioMode =
@@ -7,7 +16,9 @@ export type StudioMode =
   | "music"
   | "playlists"
   | "media"
-  | "copy";
+  | "copy"
+  | "comments"
+  | "wiki";
 
 const modes = [
   { id: "posts" as const, label: "文章", icon: FileText },
@@ -16,6 +27,8 @@ const modes = [
   { id: "playlists" as const, label: "歌单", icon: ListMusic },
   { id: "media" as const, label: "媒体", icon: Images },
   { id: "copy" as const, label: "文案", icon: Type },
+  { id: "comments" as const, label: "评论", icon: MessageSquare },
+  { id: "wiki" as const, label: "Wiki", icon: BookMarked },
 ];
 
 export default function StudioModeBar({
@@ -29,8 +42,8 @@ export default function StudioModeBar({
 }) {
   const visibleModes =
     channel === "tech"
-      ? modes.filter((item) => ["posts", "collections", "media"].includes(item.id))
-      : modes;
+      ? modes.filter((item) => ["posts", "collections", "media", "comments", "wiki"].includes(item.id))
+      : modes.filter((item) => !["comments", "wiki"].includes(item.id));
   const brand = channel === "tech"
     ? { name: "Sail's Tech.", label: "Editor" }
     : { name: "StarsailsClover", label: "Writing Room" };

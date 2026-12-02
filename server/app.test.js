@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -715,6 +716,62 @@ test("public and admin API flow", async (t) => {
   const techPublicList = await hostApi("sails.oxygenai.top", "/api/v1/posts?limit=50");
   assert.equal(techPublicList.status, 200);
   assert.ok(techPublicList.body.posts.some((post) => post.slug === "tech-channel-post"));
+  assert.equal(
+    (await hostApi(
+      "sails.oxygenai.top",
+      "/api/v1/comments?post=tech-channel-post",
+    )).status,
+    200,
+  );
+  assert.equal(
+    (await hostApi("sails.oxygenai.top", "/api/v1/comments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ postSlug: "tech-channel-post", body: "hello" }),
+    })).status,
+    401,
+  );
+  assert.equal(
+    (await hostApi("sails.oxygenai.top", "/api/v1/auth/github/start")).status,
+    503,
+  );
+  assert.deepEqual(
+    (await hostApi("sails.oxygenai.top", "/api/v1/wiki/terms")).body.terms,
+    [],
+  );
+  const techPost = techPostResponse.body.post;
+  const translationHash = createHash("sha256")
+    .update(`${techPost.title}\n${techPost.description}\n${techPost.bodyMarkdown}`)
+    .digest("hex");
+  app.db.upsertPostTranslation({
+    postId: techPost.id,
+    lang: "en",
+    sourceHash: "stale-hash",
+    title: "Stale translation",
+    description: "",
+    bodyMarkdown: "stale",
+    model: "test",
+  });
+  const staleTranslation = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/posts/tech-channel-post?lang=en",
+  );
+  assert.equal(staleTranslation.body.lang, "zh");
+  app.db.upsertPostTranslation({
+    postId: techPost.id,
+    lang: "en",
+    sourceHash: translationHash,
+    title: "Tech channel post EN",
+    description: "",
+    bodyMarkdown: "tech body in English",
+    model: "test",
+  });
+  const freshTranslation = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/posts/tech-channel-post?lang=en",
+  );
+  assert.equal(freshTranslation.body.lang, "en");
+  assert.equal(freshTranslation.body.post.title, "Tech channel post EN");
   const personalPublicList = await hostApi("sails.primaai.top", "/api/v1/posts?limit=50");
   assert.equal(personalPublicList.status, 200);
   assert.equal(

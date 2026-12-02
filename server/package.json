@@ -2,6 +2,10 @@
   "name": "sails-site-server",
   "private": true,
   "type": "module",
+  "scripts": {
+    "translate": "node translate-worker.mjs",
+    "wiki:sync": "node wiki-sync.mjs"
+  },
   "dependencies": {
     "marked": "18.1.3",
     "music-metadata": "12.4.0",

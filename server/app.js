@@ -23,6 +23,7 @@ import {
   NotFoundError,
   ValidationError,
   escapeXml,
+  renderMarkdown,
 } from "./content.js";
 import { SiteDatabase } from "./db.js";
 import { seedSiteText } from "./seed.js";
@@ -36,6 +37,10 @@ import {
   sessionCookie,
   verifyPassword,
 } from "./security.js";
+import {
+  WIKI_DEFAULT_BLOCKLIST,
+  resolveWikiTerms,
+} from "./wiki-terms.js";
 
 class HttpError extends Error {
   constructor(status, code, message, details) {
@@ -468,6 +473,45 @@ function requestChannel(req) {
   return siteChannelFromHost(getRequestHost(req));
 }
 
+function isSameOriginRequest(req) {
+  const host = getRequestHost(req);
+  const origin = String(req.headers.origin || req.headers.referer || "");
+  if (!origin) return true;
+  try {
+    return normalizeHost(new URL(origin).host) === host;
+  } catch {
+    return false;
+  }
+}
+
+function base64url(buffer) {
+  return Buffer.from(buffer).toString("base64").replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+function safeReturnTo(value) {
+  const target = String(value || "/");
+  if (!target.startsWith("/") || target.startsWith("//")) return "/";
+  return target.slice(0, 300);
+}
+
+function postTranslationHash(post) {
+  return createHash("sha256")
+    .update(`${post.title}\n${post.description}\n${post.bodyMarkdown}`)
+    .digest("hex");
+}
+
+const commentRateBuckets = new Map();
+
+function takeCommentRate(userId) {
+  const now = Date.now();
+  const bucket = commentRateBuckets.get(userId) ?? [];
+  const recent = bucket.filter((time) => now - time < 10 * 60_000);
+  if (recent.length >= 5) return false;
+  recent.push(now);
+  commentRateBuckets.set(userId, recent);
+  return true;
+}
+
 function hasSameOrigin(req, config) {
   if (config.nodeEnv !== "production" && ["127.0.0.1", "localhost"].includes(getRequestHost(req))) {
     return true;
@@ -581,8 +625,14 @@ function adminCacheHeaders() {
   };
 }
 
-function etagFor(post) {
-  return `W/"${post.version}-${createHash("sha1").update(post.updatedAt).digest("hex").slice(0, 10)}"`;
+function etagFor(post, translations = []) {
+  const translationStamp = translations
+    .map((item) => `${item.lang}:${item.translatedAt}`)
+    .join("|");
+  return `W/"${post.version}-${createHash("sha1")
+    .update(`${post.updatedAt}|${translationStamp}`)
+    .digest("hex")
+    .slice(0, 10)}"`;
 }
 
 function injectSiteText(indexHtml, siteText) {
@@ -1454,6 +1504,102 @@ export function createApp(config) {
       return sendJson(res, 200, { song }, adminCacheHeaders());
     }
 
+    if (url.pathname === "/api/v1/admin/comments" && req.method === "GET") {
+      return sendJson(
+        res,
+        200,
+        {
+          comments: db.listAdminComments({
+            status: getParam(url, "status", "pending"),
+            limit: getParam(url, "limit", "100"),
+            channel,
+          }),
+        },
+        adminCacheHeaders(),
+      );
+    }
+
+    const adminCommentStatusMatch = url.pathname.match(
+      /^\/api\/v1\/admin\/comments\/([^/]+)\/status$/,
+    );
+    if (adminCommentStatusMatch && req.method === "POST") {
+      const body = requireJsonBody(await readJson(req, config.jsonLimit));
+      const comment = db.setCommentStatus(
+        decodeURIComponent(adminCommentStatusMatch[1]),
+        String(body.status || ""),
+        session.username,
+      );
+      return sendJson(res, 200, { comment }, adminCacheHeaders());
+    }
+
+    const adminCommentUserMatch = url.pathname.match(
+      /^\/api\/v1\/admin\/comment-users\/([^/]+)\/status$/,
+    );
+    if (adminCommentUserMatch && req.method === "POST") {
+      const body = requireJsonBody(await readJson(req, config.jsonLimit));
+      const user = db.setCommentUserStatus(
+        decodeURIComponent(adminCommentUserMatch[1]),
+        String(body.status || ""),
+        session.username,
+      );
+      return sendJson(res, 200, { user }, adminCacheHeaders());
+    }
+
+    if (url.pathname === "/api/v1/admin/wiki/terms" && req.method === "GET") {
+      return sendJson(
+        res,
+        200,
+        { terms: db.listWikiTerms(), blocklist: db.listWikiBlocklist() },
+        adminCacheHeaders(),
+      );
+    }
+    if (url.pathname === "/api/v1/admin/wiki/terms" && req.method === "PUT") {
+      const body = requireJsonBody(await readJson(req, config.jsonLimit));
+      if (!Array.isArray(body.terms)) throw new ValidationError("terms 必须是数组");
+      const terms = db.replaceWikiTerms(
+        body.terms
+          .filter((item) => item && typeof item.term === "string" && typeof item.pageTitle === "string")
+          .slice(0, 5000),
+        session.username,
+      );
+      return sendJson(res, 200, { terms }, adminCacheHeaders());
+    }
+    if (url.pathname === "/api/v1/admin/wiki/blocklist" && req.method === "POST") {
+      const body = requireJsonBody(await readJson(req, config.jsonLimit));
+      const blocklist = db.addWikiBlocklist(body.term, body.reason, session.username);
+      return sendJson(res, 200, { blocklist }, adminCacheHeaders());
+    }
+    if (url.pathname === "/api/v1/admin/wiki/bootstrap" && req.method === "POST") {
+      const resolved = await resolveWikiTerms();
+      const merged = new Map(
+        db.listAllWikiTerms().map((item) => [item.term, item]),
+      );
+      for (const item of resolved.resolved) merged.set(item.term, item);
+      const terms = db.replaceWikiTerms(
+        [...merged.values()],
+        session.username,
+      );
+      const blocklist = db.addWikiBlocklistMany(
+        WIKI_DEFAULT_BLOCKLIST,
+        "默认常见词保护",
+        session.username,
+      );
+      return sendJson(
+        res,
+        200,
+        { terms, blocklist, missing: resolved.missing },
+        adminCacheHeaders(),
+      );
+    }
+    const adminBlockMatch = url.pathname.match(/^\/api\/v1\/admin\/wiki\/blocklist\/([^/]+)$/);
+    if (adminBlockMatch && req.method === "DELETE") {
+      const blocklist = db.removeWikiBlocklist(
+        decodeURIComponent(adminBlockMatch[1]),
+        session.username,
+      );
+      return sendJson(res, 200, { blocklist }, adminCacheHeaders());
+    }
+
     if (url.pathname === "/api/v1/admin/media" && req.method === "GET") {
       return sendJson(
         res,
@@ -1767,9 +1913,224 @@ export function createApp(config) {
     if (postMatch && req.method === "GET") {
       const post = db.getPublishedBySlug(decodeURIComponent(postMatch[1]), channel);
       if (!post) throw new NotFoundError("文章不存在");
-      const etag = etagFor(post);
+      const sourceHash = postTranslationHash(post);
+      const translations = db
+        .listPostTranslations(post.id)
+        .filter(
+          (item) =>
+            item.status === "ready" &&
+            item.sourceHash === sourceHash,
+        )
+        .map((item) => ({
+          lang: item.lang,
+          translatedAt: item.translatedAt,
+        }));
+      const requested = String(getParam(url, "lang", "zh")).toLowerCase();
+      let payload = post;
+      let lang = "zh";
+      if (requested === "en" || requested === "ko") {
+        const translation = db.getPostTranslation(post.id, requested);
+        if (
+          translation &&
+          translation.status === "ready" &&
+          translation.sourceHash === sourceHash
+        ) {
+          payload = {
+            ...post,
+            title: translation.title,
+            description: translation.description,
+            bodyMarkdown: translation.bodyMarkdown,
+            bodyHtml: renderMarkdown(translation.bodyMarkdown),
+          };
+          lang = requested;
+        }
+      }
+      if (lang !== "zh") {
+        return sendJson(res, 200, { post: payload, lang, translations });
+      }
+      const etag = etagFor(post, translations);
       if (req.headers["if-none-match"] === etag) return noBody(res, 304, { ETag: etag });
-      return sendJson(res, 200, { post }, { ...publicCacheHeaders(120), ETag: etag });
+      return sendJson(res, 200, { post, lang, translations }, { ...publicCacheHeaders(120), ETag: etag });
+    }
+
+    if (url.pathname === "/api/v1/wiki/terms" && req.method === "GET") {
+      return sendJson(
+        res,
+        200,
+        { terms: db.listWikiTerms() },
+        publicCacheHeaders(60),
+      );
+    }
+
+    if (url.pathname === "/api/v1/comments" && req.method === "GET") {
+      const slug = getParam(url, "post");
+      const post = slug ? db.getPublishedBySlug(slug, channel) : null;
+      if (!post) throw new NotFoundError("文章不存在");
+      return sendJson(
+        res,
+        200,
+        { comments: db.listComments(post.id) },
+        publicCacheHeaders(30),
+      );
+    }
+
+    if (url.pathname === "/api/v1/comments" && req.method === "POST") {
+      if (!isSameOriginRequest(req)) {
+        throw new HttpError(403, "origin_rejected", "请求来源未获允许");
+      }
+      const cookies = parseCookies(req.headers.cookie || "");
+      const token = cookies[config.commentSessionCookieName];
+      const session = token ? db.getCommentSession(hashToken(token)) : null;
+      if (!session) throw new HttpError(401, "comment_login_required", "请先使用 GitHub 登录");
+      const user = db.getCommentUser(session.userId);
+      if (!user || user.status !== "active") {
+        throw new HttpError(403, "comment_user_blocked", "该账号已被禁止评论");
+      }
+      if (!takeCommentRate(user.id)) {
+        throw new HttpError(429, "comment_rate_limited", "评论过于频繁，请稍后再试");
+      }
+      const body = requireJsonBody(await readJson(req, 64 * 1024));
+      const post = db.getPublishedBySlug(String(body.postSlug || ""), channel);
+      if (!post) throw new NotFoundError("文章不存在");
+      const text = String(body.body || "").trim();
+      if (text.length < 1 || text.length > 5000) {
+        throw new ValidationError("评论长度需在 1–5000 字之间");
+      }
+      if ((text.match(/https?:\/\//g) || []).length > 3) {
+        throw new ValidationError("单条评论最多包含 3 个链接");
+      }
+      let parentId = null;
+      if (body.parentId) {
+        const parent = db.getComment(String(body.parentId));
+        if (!parent || parent.postId !== post.id) throw new ValidationError("回复目标无效");
+        parentId = parent.id;
+      }
+      const trusted = db.hasVisibleComment(user.id);
+      const comment = db.createComment({
+        postId: post.id,
+        channel,
+        userId: user.id,
+        parentId,
+        bodyMarkdown: text,
+        status: trusted ? "visible" : "pending",
+      });
+      return sendJson(res, 201, { comment }, { "Cache-Control": "no-store" });
+    }
+
+    const commentMatch = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)$/);
+    if (commentMatch && req.method === "DELETE") {
+      if (!isSameOriginRequest(req)) {
+        throw new HttpError(403, "origin_rejected", "请求来源未获允许");
+      }
+      const cookies = parseCookies(req.headers.cookie || "");
+      const token = cookies[config.commentSessionCookieName];
+      const session = token ? db.getCommentSession(hashToken(token)) : null;
+      if (!session) throw new HttpError(401, "comment_login_required", "请先使用 GitHub 登录");
+      db.deleteOwnComment(decodeURIComponent(commentMatch[1]), session.userId);
+      return noBody(res, 204, { "Cache-Control": "no-store" });
+    }
+
+    if (url.pathname === "/api/v1/auth/github/start" && req.method === "GET") {
+      if (!config.githubClientId || !config.githubClientSecret) {
+        throw new HttpError(503, "github_oauth_not_configured", "GitHub 登录尚未配置");
+      }
+      const state = randomToken(24);
+      const verifier = randomToken(48);
+      db.createOauthState(state, verifier, safeReturnTo(getParam(url, "returnTo", "/")));
+      const authorize = new URL("https://github.com/login/oauth/authorize");
+      authorize.searchParams.set("client_id", config.githubClientId);
+      authorize.searchParams.set("redirect_uri", config.githubOAuthCallback);
+      authorize.searchParams.set("scope", "read:user");
+      authorize.searchParams.set("state", state);
+      authorize.searchParams.set("code_challenge", base64url(createHash("sha256").update(verifier).digest()));
+      authorize.searchParams.set("code_challenge_method", "S256");
+      res.writeHead(302, { Location: authorize.toString(), "Cache-Control": "no-store" });
+      return res.end();
+    }
+
+    if (url.pathname === "/api/v1/auth/github/callback" && req.method === "GET") {
+      const stateRow = db.consumeOauthState(getParam(url, "state"));
+      const code = getParam(url, "code");
+      if (!stateRow || !code) throw new HttpError(400, "oauth_state_invalid", "登录状态已失效，请重试");
+      const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: config.githubClientId,
+          client_secret: config.githubClientSecret,
+          code,
+          redirect_uri: config.githubOAuthCallback,
+          code_verifier: stateRow.codeVerifier,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokenData.access_token) {
+        throw new HttpError(502, "github_token_failed", "GitHub 登录失败，请重试");
+      }
+      const profileResponse = await fetch("https://api.github.com/user", {
+        headers: {
+          Authorization: `Bearer ${tokenData.access_token}`,
+          Accept: "application/vnd.github+json",
+          "User-Agent": "SailsSiteComments/1",
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+      const profile = await profileResponse.json().catch(() => ({}));
+      if (!profileResponse.ok || !profile.id) {
+        throw new HttpError(502, "github_profile_failed", "无法读取 GitHub 资料");
+      }
+      const user = db.upsertCommentUser({
+        githubId: profile.id,
+        login: profile.login,
+        name: profile.name || "",
+        avatarUrl: profile.avatar_url || "",
+        githubCreatedAt: profile.created_at || null,
+      });
+      if (user.status !== "active") throw new HttpError(403, "comment_user_blocked", "该账号已被禁止评论");
+      const sessionToken = randomToken(32);
+      db.createCommentSession(hashToken(sessionToken), user.id, config.commentSessionMaxAgeMs);
+      res.setHeader(
+        "Set-Cookie",
+        sessionCookie(config.commentSessionCookieName, sessionToken, {
+          secure: config.secureCookies,
+          maxAge: config.commentSessionMaxAgeMs,
+        }),
+      );
+      res.writeHead(302, { Location: stateRow.returnTo, "Cache-Control": "no-store" });
+      return res.end();
+    }
+
+    if (url.pathname === "/api/v1/auth/session" && req.method === "GET") {
+      const cookies = parseCookies(req.headers.cookie || "");
+      const token = cookies[config.commentSessionCookieName];
+      const session = token ? db.getCommentSession(hashToken(token)) : null;
+      const user = session ? db.getCommentUser(session.userId) : null;
+      return sendJson(
+        res,
+        200,
+        {
+          authConfigured: Boolean(
+            config.githubClientId && config.githubClientSecret,
+          ),
+          user:
+            user && user.status === "active"
+              ? { login: user.login, name: user.name || user.login, avatarUrl: user.avatarUrl }
+              : null,
+        },
+        { "Cache-Control": "no-store" },
+      );
+    }
+
+    if (url.pathname === "/api/v1/auth/logout" && req.method === "POST") {
+      const cookies = parseCookies(req.headers.cookie || "");
+      const token = cookies[config.commentSessionCookieName];
+      if (token) db.deleteCommentSession(hashToken(token));
+      res.setHeader(
+        "Set-Cookie",
+        clearSessionCookie(config.commentSessionCookieName, { secure: config.secureCookies }),
+      );
+      return noBody(res, 204, { "Cache-Control": "no-store" });
     }
 
     if (url.pathname === "/api/v1/tags" && req.method === "GET") {
