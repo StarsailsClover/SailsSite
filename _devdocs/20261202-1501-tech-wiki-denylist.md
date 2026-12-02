@@ -25,7 +25,7 @@ Request time: 2026-12-02 15:01 HKT
 - [x] Update Studio Wiki UI for automatic terms + denylist.
 - [x] Run type/lint/server/build tests.
 - [x] Deploy to LAX and verify desktop/mobile, light/dark, i18n, comments, Wiki.
-- [ ] Publish source and wait for GitHub Actions.
+- [x] Publish source and wait for GitHub Actions.
 
 ## Verification
 
@@ -41,3 +41,5 @@ Request time: 2026-12-02 15:01 HKT
   inline code `16.47:1`, dark article navigation `17.83:1`, horizontal
   overflow `0`, proxied Wiki thumbnail loads, and EN/KO article switching
   remains functional.
+- Source commit `d9f5737d49440cb8f85979a427bd8c8048cac99b` passed GitHub
+  Actions `Check SailsSite` run `46836799813`.
