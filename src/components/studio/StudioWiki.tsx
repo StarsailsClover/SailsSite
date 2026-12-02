@@ -206,6 +206,11 @@ export default function StudioWiki({
           <div className="studio-wiki-scan-note">
             本次检查 {summary.scanned} 篇、候选 {summary.candidates} 个，解析{" "}
             {summary.resolved} 个，最终写入 {summary.links} 个链接。
+            {summary.llmEnabled
+              ? ` 其中 LLM 识别 ${summary.llmExtracted || 0} 个、解析 ${
+                  summary.llmResolved || 0
+                } 个、入选 ${summary.llmLinks || 0} 个。`
+              : " 当前使用词表匹配，LLM 识别未配置。"}
           </div>
         )}
 

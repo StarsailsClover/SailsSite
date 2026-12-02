@@ -1602,6 +1602,13 @@ export function createApp(config) {
       const body = requireJsonBody(await readJson(req, config.jsonLimit));
       const summary = await scanTechWikiPosts(db, {
         force: body.force === true,
+        llm: config.translateApiKey
+          ? {
+              baseUrl: config.translateBaseUrl,
+              apiKey: config.translateApiKey,
+              model: config.translateModel,
+            }
+          : null,
       });
       return sendJson(
         res,

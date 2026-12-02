@@ -328,6 +328,10 @@ export type AdminWikiSettings = {
     resolved: number;
     links: number;
     titleDumpStale: boolean;
+    llmEnabled?: boolean;
+    llmExtracted?: number;
+    llmResolved?: number;
+    llmLinks?: number;
     errors: Array<{ from: string; error: string }>;
   };
 };

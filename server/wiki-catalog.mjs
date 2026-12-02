@@ -7,6 +7,10 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import * as OpenCC from "opencc-js";
+import {
+  extractWikiCandidatesWithLlm,
+  WIKI_LLM_PROMPT_VERSION,
+} from "./wiki-llm.mjs";
 import { WIKI_DEFAULT_BLOCKLIST } from "./wiki-terms.js";
 
 const WIKI_API = "https://zh.wikipedia.org/w/api.php";
@@ -17,7 +21,9 @@ const USER_AGENT =
   "SailsSiteWikiCatalog/1 (https://sails.oxygenai.top; contact@oxygenai.top)";
 const DEFAULT_CACHE_HOURS = 24 * 7;
 const MAX_CANDIDATES = 1200;
-const MAX_LINKS = 8;
+const MAX_LINKS = 16;
+const MAX_LLM_SEARCHES = 24;
+const WIKI_SCAN_VERSION = "5";
 
 const toTraditional = OpenCC.Converter({ from: "cn", to: "tw" });
 const toSimplified = OpenCC.Converter({ from: "tw", to: "cn" });
@@ -56,6 +62,16 @@ function normalizedMeaning(value) {
     .replace(/[\s·,，。.:：;；!?！？'"“”‘’\-_/\\]/g, "");
 }
 
+function latinTokens(value) {
+  return (
+    normalizeTitle(
+      String(value || "").replace(/\s*[(（][^)）]*[)）]\s*$/g, ""),
+    )
+      .toLocaleLowerCase("en-US")
+      .match(/[a-z0-9]+/g) || []
+  );
+}
+
 function semanticallyRelated(term, pageTitle) {
   const left = normalizedMeaning(term);
   const right = normalizedMeaning(
@@ -66,8 +82,18 @@ function semanticallyRelated(term, pageTitle) {
 
   const leftHasHan = cjkCount(left) > 0;
   const rightHasHan = cjkCount(right) > 0;
+  if (!leftHasHan && !rightHasHan) {
+    const leftTokens = latinTokens(term);
+    const rightTokens = latinTokens(pageTitle);
+    if (leftTokens.length === 0 || rightTokens.length === 0) return false;
+    return rightTokens.some(
+      (_token, index) =>
+        leftTokens.every(
+          (leftToken, offset) => rightTokens[index + offset] === leftToken,
+        ),
+    );
+  }
   if (leftHasHan !== rightHasHan) return false;
-  if (!leftHasHan && !rightHasHan) return false;
 
   const characters = new Set([...left]);
   const overlap = [...new Set([...right])].filter((character) =>
@@ -214,7 +240,14 @@ export async function ensureWikiTitleDump({
 function validCandidateTerm(term) {
   const value = String(term || "").trim();
   if (!value || value.length < 2 || value.length > 48) return false;
-  if (!/[\p{L}\p{N}+#./ -]/u.test(value)) return false;
+  if (!/[\p{L}\p{N}+#./&'’·() -]/u.test(value)) return false;
+  if (
+    /^[一二三四五六七八九十百千万亿两0-9]+(?:层|种|个|项|条|段|步|类|方面|部分)$/u.test(
+      value,
+    )
+  ) {
+    return false;
+  }
   return cjkCount(value) >= 2 || (cjkCount(value) === 0 && value.length >= 3);
 }
 
@@ -269,6 +302,50 @@ async function queryTitles(titles) {
   throw lastError;
 }
 
+async function searchBestPage(query) {
+  const url = new URL(WIKI_API);
+  url.searchParams.set("action", "query");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("formatversion", "2");
+  url.searchParams.set("generator", "search");
+  url.searchParams.set("gsrsearch", query);
+  url.searchParams.set("gsrnamespace", "0");
+  url.searchParams.set("gsrlimit", "4");
+  url.searchParams.set("prop", "pageprops");
+  url.searchParams.set("redirects", "1");
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        headers: { "User-Agent": USER_AGENT },
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) throw new Error(`wiki search ${response.status}`);
+      const data = await response.json();
+      const pages = [...(data?.query?.pages || [])].sort(
+        (left, right) => Number(left.index || 0) - Number(right.index || 0),
+      );
+      for (const page of pages) {
+        if (
+          page.missing ||
+          page.pageprops?.disambiguation !== undefined ||
+          !semanticallyRelated(query, page.title)
+        ) {
+          continue;
+        }
+        return page;
+      }
+      return null;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, attempt * 800));
+      }
+    }
+  }
+  throw lastError;
+}
+
 function resolveTitleChain(title, mappings) {
   let current = title;
   for (let depth = 0; depth < 8; depth += 1) {
@@ -282,9 +359,13 @@ function resolveTitleChain(title, mappings) {
   return current;
 }
 
-async function resolveCandidates(candidates) {
+async function resolveCandidates(candidates, { searchFallback = false } = {}) {
   const resolved = [];
   const errors = [];
+  const resolvedIndexes = new Set();
+  const candidateIndexes = new Map(
+    candidates.map((candidate, index) => [candidate, index]),
+  );
   for (let index = 0; index < candidates.length; index += 40) {
     const batch = candidates.slice(index, index + 40);
     try {
@@ -301,11 +382,14 @@ async function resolveCandidates(candidates) {
       for (const candidate of batch) {
         const finalTitle = resolveTitleChain(candidate.pageTitleHint, mappings);
         const page = pages.get(finalTitle);
+        const allowLlmAlias =
+          candidate.sources?.has?.("llm") &&
+          (cjkCount(candidate.term) > 0) !== (cjkCount(page?.title || "") > 0);
         if (
           !page ||
           page.missing ||
           page.pageprops?.disambiguation !== undefined ||
-          !semanticallyRelated(candidate.term, page.title)
+          (!allowLlmAlias && !semanticallyRelated(candidate.term, page.title))
         ) {
           continue;
         }
@@ -314,12 +398,37 @@ async function resolveCandidates(candidates) {
           pageTitle: page.title,
           pageId: page.pageid ?? null,
         });
+        resolvedIndexes.add(candidateIndexes.get(candidate));
       }
     } catch (error) {
       errors.push({
         from: batch[0]?.pageTitleHint || "",
         error: String(error?.message || error).slice(0, 160),
       });
+    }
+  }
+  if (searchFallback) {
+    const unresolved = candidates
+      .filter(
+        (candidate, index) =>
+          !resolvedIndexes.has(index) && candidate.sources?.has?.("llm"),
+      )
+      .slice(0, MAX_LLM_SEARCHES);
+    for (const candidate of unresolved) {
+      try {
+        const page = await searchBestPage(candidate.term);
+        if (!page) continue;
+        resolved.push({
+          ...candidate,
+          pageTitle: page.title,
+          pageId: page.pageid ?? null,
+        });
+      } catch (error) {
+        errors.push({
+          from: `search:${candidate.term}`,
+          error: String(error?.message || error).slice(0, 160),
+        });
+      }
     }
   }
   return { resolved, errors };
@@ -376,6 +485,11 @@ function pickTermsForPost(post, candidates) {
       pageId: candidate.pageId,
       position,
       priority: candidate.term.length,
+      source: candidate.sources?.has?.("llm")
+        ? "llm"
+        : candidate.sources?.has?.("catalog")
+          ? "catalog"
+          : "",
     });
   }
   selected.sort((left, right) => left.position - right.position);
@@ -392,6 +506,7 @@ export async function scanTechWikiPosts(
     maxAgeHours = Number(process.env.WIKI_TITLE_CACHE_HOURS) || DEFAULT_CACHE_HOURS,
     minimumTitleDumpBytes = 1_000_000,
     force = false,
+    llm = null,
   } = {},
 ) {
   db.addWikiBlocklistMany(
@@ -410,12 +525,21 @@ export async function scanTechWikiPosts(
   const blocklistVersion = sha256(
     [...blocked].sort((left, right) => left.localeCompare(right, "zh-CN")).join("\n"),
   );
+  const llmModel = String(llm?.model || "").trim();
+  const llmEnabled = Boolean(
+    llm?.baseUrl && llm?.apiKey && llmModel,
+  );
+  const llmVersion = llmEnabled
+    ? `${WIKI_SCAN_VERSION}:${llmModel}:${WIKI_LLM_PROMPT_VERSION}`
+    : `${WIKI_SCAN_VERSION}:catalog-only`;
   const posts = db.listTechPostsForWikiScan();
   const prepared = [];
   for (const post of posts) {
     const plainText = stripMarkdownForWikiScan(post.bodyMarkdown);
     const bodyHash = sha256(plainText);
-    const scanKey = sha256(`${dump.version}\n${blocklistVersion}\n${bodyHash}`);
+    const scanKey = sha256(
+      `${dump.version}\n${blocklistVersion}\n${llmVersion}\n${bodyHash}`,
+    );
     const previous = db.getPostWikiScan(post.id);
     if (
       !force &&
@@ -443,10 +567,86 @@ export async function scanTechWikiPosts(
     links: 0,
     titleDumpStale: dump.stale,
     errors: [],
+    llmEnabled,
+    llmExtracted: 0,
+    llmResolved: 0,
+    llmLinks: 0,
   };
   if (prepared.length === 0) return summary;
 
   const candidateMap = new Map();
+  const mergeCandidate = ({
+    term: rawTerm,
+    pageTitleHint: rawPageTitle,
+    postIds,
+    source,
+  }) => {
+    const term = normalizeTitle(rawTerm);
+    const pageTitleHint = normalizeTitle(rawPageTitle || term);
+    if (
+      !term ||
+      !pageTitleHint ||
+      !validCandidateTerm(term) ||
+      blocked.has(term.toLocaleLowerCase("zh-CN"))
+    ) {
+      return false;
+    }
+    const key = toSimplified(term).toLocaleLowerCase("zh-CN");
+    const existing = candidateMap.get(key);
+    if (existing) {
+      for (const postId of postIds) existing.postIds.add(postId);
+      existing.sources.add(source);
+      if (source === "llm") existing.pageTitleHint = pageTitleHint;
+      return true;
+    }
+    candidateMap.set(key, {
+      term,
+      pageTitleHint,
+      postIds: new Set(postIds),
+      sources: new Set([source]),
+      priority: cjkCount(term) * 100 + term.length,
+    });
+    return true;
+  };
+
+  if (llmEnabled) {
+    for (const post of prepared) {
+      try {
+        const extracted = await extractWikiCandidatesWithLlm({
+          baseUrl: llm.baseUrl,
+          apiKey: llm.apiKey,
+          model: llmModel,
+          post,
+          plainText: post.plainText,
+          blockedTerms: [...blocked],
+        });
+        for (const item of extracted) {
+          const occurrences = findOccurrences(post.plainText, item.term);
+          if (occurrences.length === 0) continue;
+          const surfaceTerm = post.plainText.slice(
+            occurrences[0],
+            occurrences[0] + item.term.length,
+          );
+          if (
+            mergeCandidate({
+              term: surfaceTerm,
+              pageTitleHint: item.pageTitleHint,
+              postIds: [post.id],
+              source: "llm",
+            })
+          ) {
+            summary.llmExtracted += 1;
+          }
+        }
+      } catch (error) {
+        summary.errors.push({
+          from: `llm:${post.slug}`,
+          error: String(error?.message || error).slice(0, 160),
+        });
+      }
+    }
+  }
+
   const lines = readline.createInterface({
     input: createReadStream(dump.path).pipe(createGunzip()),
     crlfDelay: Infinity,
@@ -459,18 +659,14 @@ export async function scanTechWikiPosts(
     if (matches.length === 0) continue;
     const term = normalizeTitle(toSimplified(pageTitleHint));
     if (!validCandidateTerm(term)) continue;
+    if (llmEnabled && term.length < 3) continue;
     const normalizedTerm = term.toLocaleLowerCase("zh-CN");
     if (blocked.has(normalizedTerm)) continue;
-    const existing = candidateMap.get(term);
-    if (existing) {
-      for (const post of matches) existing.postIds.add(post.id);
-      continue;
-    }
-    candidateMap.set(term, {
+    mergeCandidate({
       term,
       pageTitleHint,
-      postIds: new Set(matches.map((post) => post.id)),
-      priority: cjkCount(term) * 100 + term.length,
+      postIds: matches.map((post) => post.id),
+      source: "catalog",
     });
   }
 
@@ -482,8 +678,13 @@ export async function scanTechWikiPosts(
     )
     .slice(0, MAX_CANDIDATES);
   summary.candidates = candidates.length;
-  const resolution = await resolveCandidates(candidates);
+  const resolution = await resolveCandidates(candidates, {
+    searchFallback: llmEnabled,
+  });
   summary.resolved = resolution.resolved.length;
+  summary.llmResolved = resolution.resolved.filter((candidate) =>
+    candidate.sources?.has?.("llm"),
+  ).length;
   summary.errors.push(...resolution.errors);
   const scanStatus = resolution.errors.length > 0 ? "partial" : "ready";
 
@@ -500,12 +701,19 @@ export async function scanTechWikiPosts(
       resolution.errors.map((item) => item.error).join("; "),
     );
     summary.links += selected.length;
+    summary.llmLinks += selected.filter(
+      (candidate) => candidate.source === "llm",
+    ).length;
   }
   db.audit("wiki.scan", "wiki-scanner", {
     scanned: summary.scanned,
     candidates: summary.candidates,
     resolved: summary.resolved,
     links: summary.links,
+    llmEnabled: summary.llmEnabled,
+    llmExtracted: summary.llmExtracted,
+    llmResolved: summary.llmResolved,
+    llmLinks: summary.llmLinks,
   });
   return summary;
 }

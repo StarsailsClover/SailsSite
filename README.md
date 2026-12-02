@@ -21,6 +21,8 @@ stored in this repository.
 - Image, audio and video uploads with paste-ready URLs
 - Live X timeline and GitHub profile, repository, event and contribution
   heatmap views
+- LLM-assisted Chinese Wikipedia discovery with MediaWiki validation,
+  denylist filtering, and cached per-article auto-links
 - Desktop-quality and mobile-budgeted React Three Fiber scenes
 - Separate public/admin hostnames, CSRF-protected sessions and versioned APIs
 

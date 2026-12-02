@@ -25,8 +25,6 @@ export type AnnotationSelection = {
   quote: string;
   prefix: string;
   suffix: string;
-  top: number;
-  left: number;
 };
 
 function insideSkipped(node: Node, root: HTMLElement) {
@@ -328,6 +326,7 @@ export default function MarkdownView({
       return;
     }
     let timer = 0;
+    let pointerSelecting = false;
 
     const captureSelection = () => {
       window.clearTimeout(timer);
@@ -389,37 +388,41 @@ export default function MarkdownView({
         const rects = [...range.getClientRects()].filter(
           (rect) => rect.width > 0 && rect.height > 0,
         );
-        const rect =
-          rects[rects.length - 1] || range.getBoundingClientRect();
+        const rect = rects[0] || range.getBoundingClientRect();
         if (!rect || (rect.width === 0 && rect.height === 0)) {
           setSelectionAction(null);
           return;
         }
-        const left = Math.min(
-          window.innerWidth - 54,
-          Math.max(54, rect.left + rect.width / 2),
-        );
-        const top =
-          rect.top > 72
-            ? rect.top - 42
-            : Math.min(window.innerHeight - 48, rect.bottom + 9);
-        setSelectionAction({ quote, prefix, suffix, top, left });
-      }, 70);
+        setSelectionAction({ quote, prefix, suffix });
+      }, 110);
     };
 
-    const onSelectionChange = () => captureSelection();
-    const onPointerUp = () => captureSelection();
+    const onSelectionChange = () => {
+      if (!pointerSelecting) captureSelection();
+    };
+    const onPointerDown = () => {
+      pointerSelecting = true;
+      setSelectionAction(null);
+    };
+    const onPointerUp = () => {
+      pointerSelecting = false;
+      captureSelection();
+    };
     const onKeyUp = () => captureSelection();
     const hideAction = () => setSelectionAction(null);
     document.addEventListener("selectionchange", onSelectionChange);
+    root.addEventListener("pointerdown", onPointerDown);
     root.addEventListener("pointerup", onPointerUp);
+    root.addEventListener("pointercancel", onPointerUp);
     root.addEventListener("keyup", onKeyUp);
     window.addEventListener("resize", hideAction);
     window.addEventListener("scroll", hideAction, { passive: true });
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("selectionchange", onSelectionChange);
+      root.removeEventListener("pointerdown", onPointerDown);
       root.removeEventListener("pointerup", onPointerUp);
+      root.removeEventListener("pointercancel", onPointerUp);
       root.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("resize", hideAction);
       window.removeEventListener("scroll", hideAction);
@@ -437,10 +440,6 @@ export default function MarkdownView({
         <button
           type="button"
           className="tech-annotation-trigger"
-          style={{
-            top: `${selectionAction.top}px`,
-            left: `${selectionAction.left}px`,
-          }}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             onRequestAnnotation?.(selectionAction);

@@ -82,7 +82,9 @@ async function main() {
   const summary = { scanned: 0, translated: 0, skipped: 0, failed: 0, details: [] };
   try {
     try {
-      summary.wiki = await scanTechWikiPosts(db);
+      summary.wiki = await scanTechWikiPosts(db, {
+        llm: { baseUrl, apiKey, model },
+      });
     } catch (error) {
       summary.wiki = {
         ok: false,
