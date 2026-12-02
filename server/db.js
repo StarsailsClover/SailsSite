@@ -467,6 +467,41 @@ export class SiteDatabase {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS post_wiki_terms (
+        post_id TEXT NOT NULL,
+        term TEXT NOT NULL,
+        page_title TEXT NOT NULL,
+        page_id INTEGER,
+        position INTEGER NOT NULL DEFAULT 0,
+        priority INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(post_id, term),
+        FOREIGN KEY(post_id) REFERENCES posts(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS post_wiki_scans (
+        post_id TEXT PRIMARY KEY,
+        source_hash TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ready',
+        scanned_at TEXT NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY(post_id) REFERENCES posts(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS wiki_entries (
+        page_title TEXT PRIMARY KEY,
+        display_title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        extract TEXT NOT NULL DEFAULT '',
+        thumbnail_url TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        license_name TEXT NOT NULL DEFAULT '',
+        license_url TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS comment_users (
         id TEXT PRIMARY KEY,
         github_id INTEGER NOT NULL UNIQUE,
@@ -549,6 +584,10 @@ export class SiteDatabase {
         ON oauth_states(expires_at);
       CREATE INDEX IF NOT EXISTS idx_post_translations_lang
         ON post_translations(lang, translated_at);
+      CREATE INDEX IF NOT EXISTS idx_post_wiki_terms_order
+        ON post_wiki_terms(post_id, position);
+      CREATE INDEX IF NOT EXISTS idx_wiki_entries_expiry
+        ON wiki_entries(expires_at);
     `);
 
     // 旧库补列：channel 区分 primaai 个人站与 oxygenai 技术博客。
@@ -2019,6 +2058,179 @@ export class SiteDatabase {
     return this.listWikiBlocklist();
   }
 
+  listDetectedWikiTerms() {
+    return this.db
+      .prepare(
+        `SELECT w.term, w.page_title, w.page_id, w.priority,
+                COUNT(DISTINCT w.post_id) AS post_count
+         FROM post_wiki_terms w
+         LEFT JOIN wiki_term_blocklist b ON b.term = w.term
+         WHERE b.term IS NULL
+         GROUP BY w.term, w.page_title, w.page_id, w.priority
+         ORDER BY post_count DESC, length(w.term) DESC, w.term ASC`,
+      )
+      .all()
+      .map((row) => ({
+        term: row.term,
+        pageTitle: row.page_title,
+        pageId: row.page_id ?? null,
+        priority: Number(row.priority ?? 0),
+        postCount: Number(row.post_count ?? 0),
+      }));
+  }
+
+  listPostWikiTerms(postId) {
+    return this.db
+      .prepare(
+        `SELECT w.term, w.page_title, w.page_id, w.priority, w.position
+         FROM post_wiki_terms w
+         LEFT JOIN wiki_term_blocklist b ON b.term = w.term
+         WHERE w.post_id = ? AND b.term IS NULL
+         ORDER BY w.position ASC, length(w.term) DESC`,
+      )
+      .all(postId)
+      .map((row) => ({
+        term: row.term,
+        pageTitle: row.page_title,
+        pageId: row.page_id ?? null,
+        priority: Number(row.priority ?? 0),
+        position: Number(row.position ?? 0),
+      }));
+  }
+
+  replacePostWikiTerms(postId, items, username = "wiki-scanner") {
+    const timestamp = nowIso();
+    const insertPostTerm = this.db.prepare(
+      `INSERT INTO post_wiki_terms (
+        post_id, term, page_title, page_id, position, priority, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const upsertTerm = this.db.prepare(
+      `INSERT INTO wiki_terms (term, page_title, page_id, status, priority, updated_at)
+       VALUES (?, ?, ?, 'enabled', ?, ?)
+       ON CONFLICT(term) DO UPDATE SET
+         page_title = excluded.page_title,
+         page_id = excluded.page_id,
+         status = 'enabled',
+         priority = excluded.priority,
+         updated_at = excluded.updated_at`,
+    );
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.prepare("DELETE FROM post_wiki_terms WHERE post_id = ?").run(postId);
+      for (const item of items) {
+        const position = Number(item.position) || 0;
+        const priority = Number(item.priority) || 0;
+        insertPostTerm.run(
+          postId,
+          item.term,
+          item.pageTitle,
+          item.pageId ?? null,
+          position,
+          priority,
+          timestamp,
+          timestamp,
+        );
+        upsertTerm.run(
+          item.term,
+          item.pageTitle,
+          item.pageId ?? null,
+          priority,
+          timestamp,
+        );
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    this.audit("wiki.post_terms.replace", username, {
+      postId,
+      count: items.length,
+    });
+    return this.listPostWikiTerms(postId);
+  }
+
+  getPostWikiScan(postId) {
+    const row = this.db
+      .prepare("SELECT * FROM post_wiki_scans WHERE post_id = ?")
+      .get(postId);
+    if (!row) return null;
+    return {
+      postId: row.post_id,
+      sourceHash: row.source_hash,
+      status: row.status,
+      scannedAt: row.scanned_at,
+      error: row.error,
+    };
+  }
+
+  setPostWikiScan(postId, sourceHash, status = "ready", error = "") {
+    this.db
+      .prepare(
+        `INSERT INTO post_wiki_scans (post_id, source_hash, status, scanned_at, error)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(post_id) DO UPDATE SET
+           source_hash = excluded.source_hash,
+           status = excluded.status,
+           scanned_at = excluded.scanned_at,
+           error = excluded.error`,
+      )
+      .run(postId, sourceHash, status, nowIso(), String(error || "").slice(0, 500));
+  }
+
+  getWikiEntry(pageTitle) {
+    const row = this.db
+      .prepare("SELECT * FROM wiki_entries WHERE page_title = ?")
+      .get(pageTitle);
+    if (!row) return null;
+    return {
+      pageTitle: row.page_title,
+      displayTitle: row.display_title,
+      description: row.description,
+      extract: row.extract,
+      thumbnailUrl: row.thumbnail_url,
+      sourceUrl: row.source_url,
+      licenseName: row.license_name,
+      licenseUrl: row.license_url,
+      fetchedAt: row.fetched_at,
+      expiresAt: row.expires_at,
+    };
+  }
+
+  upsertWikiEntry(entry) {
+    this.db
+      .prepare(
+        `INSERT INTO wiki_entries (
+          page_title, display_title, description, extract, thumbnail_url,
+          source_url, license_name, license_url, fetched_at, expires_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(page_title) DO UPDATE SET
+          display_title = excluded.display_title,
+          description = excluded.description,
+          extract = excluded.extract,
+          thumbnail_url = excluded.thumbnail_url,
+          source_url = excluded.source_url,
+          license_name = excluded.license_name,
+          license_url = excluded.license_url,
+          fetched_at = excluded.fetched_at,
+          expires_at = excluded.expires_at`,
+      )
+      .run(
+        entry.pageTitle,
+        entry.displayTitle,
+        entry.description,
+        entry.extract,
+        entry.thumbnailUrl,
+        entry.sourceUrl,
+        entry.licenseName,
+        entry.licenseUrl,
+        entry.fetchedAt,
+        entry.expiresAt,
+      );
+    return this.getWikiEntry(entry.pageTitle);
+  }
+
   // ── GitHub 评论 ──
   upsertCommentUser(profile) {
     const timestamp = nowIso();
@@ -2335,6 +2547,26 @@ export class SiteDatabase {
       .all()
       .map((row) => ({
         id: row.id,
+        title: row.title,
+        description: row.excerpt,
+        bodyMarkdown: row.body_markdown,
+        updatedAt: row.updated_at,
+      }));
+  }
+
+  listTechPostsForWikiScan(limit = 100) {
+    return this.db
+      .prepare(
+        `SELECT id, slug, title, excerpt, body_markdown, updated_at
+         FROM posts
+         WHERE channel = 'tech' AND status = 'published' AND deleted_at IS NULL
+         ORDER BY updated_at DESC
+         LIMIT ?`,
+      )
+      .all(Math.min(500, Math.max(1, Number(limit) || 100)))
+      .map((row) => ({
+        id: row.id,
+        slug: row.slug,
         title: row.title,
         description: row.excerpt,
         bodyMarkdown: row.body_markdown,

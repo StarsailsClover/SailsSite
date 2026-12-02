@@ -1,10 +1,7 @@
 // 定时翻译任务：比对中文正文 hash，变化则调用 LLM 重译 EN/KO。
 import { createHash } from "node:crypto";
 import { SiteDatabase } from "./db.js";
-import {
-  WIKI_DEFAULT_BLOCKLIST,
-  resolveWikiTerms,
-} from "./wiki-terms.js";
+import { scanTechWikiPosts } from "./wiki-catalog.mjs";
 
 const LANGS = { en: "English", ko: "Korean" };
 
@@ -84,28 +81,13 @@ async function main() {
   const db = new SiteDatabase(dbFile);
   const summary = { scanned: 0, translated: 0, skipped: 0, failed: 0, details: [] };
   try {
-    if (db.listAllWikiTerms().length === 0) {
-      try {
-        const resolved = await resolveWikiTerms();
-        db.replaceWikiTerms(resolved.resolved, "translate-worker");
-        db.addWikiBlocklistMany(
-          WIKI_DEFAULT_BLOCKLIST,
-          "默认常见词保护",
-          "translate-worker",
-        );
-        summary.details.push({
-          setup: "wiki",
-          ok: true,
-          terms: resolved.resolved.length,
-          missing: resolved.missing.length,
-        });
-      } catch (error) {
-        summary.details.push({
-          setup: "wiki",
-          ok: false,
-          error: String(error.message).slice(0, 160),
-        });
-      }
+    try {
+      summary.wiki = await scanTechWikiPosts(db);
+    } catch (error) {
+      summary.wiki = {
+        ok: false,
+        error: String(error.message).slice(0, 200),
+      };
     }
     for (const post of db.listTechPostsForTranslation()) {
       summary.scanned += 1;

@@ -30,8 +30,8 @@
 ## 翻译与 Wiki 定时任务
 
 技术站文章会在中文标题、简介或正文 hash 变化后，由
-`sails-translate.service` 重新生成英语和韩语译文。词表为空时，同一任务会
-初始化工程词表与默认常见词黑名单。
+`sails-translate.service` 重新生成英语和韩语译文。同一任务还会读取中文维基
+标题表，用 OpenCC 做繁简匹配，再通过禁用词库过滤自动链接候选。
 
 1. 在 `/etc/sails-site.env` 配置 `TRANSLATE_BASE_URL`、`TRANSLATE_API_KEY`
    和 `TRANSLATE_MODEL`。
@@ -40,8 +40,12 @@
 3. 执行 `systemctl daemon-reload`、`systemctl enable --now sails-translate.timer`。
 4. 可用 `systemctl start sails-translate.service` 立即执行一次，并用
    `journalctl -u sails-translate.service -n 50 --no-pager` 检查结果。
-5. 词表规则更新后可执行
-   `sudo -u sails-site node server/wiki-sync.mjs`，强制合并最新别名与禁词。
+5. 标题表缓存在 `/srv/sails-site/data/zhwiki-all-titles.gz`，默认七天刷新一次；
+   可用 `WIKI_TITLE_DUMP_PATH`、`WIKI_TITLE_DUMP_URL` 与
+   `WIKI_TITLE_CACHE_HOURS` 调整。
+6. 词表规则更新后可执行
+   `sudo -u sails-site node /srv/sails-site/app/server/wiki-sync.mjs --force`
+   重新扫描全部技术文章。
 
 ## GitHub 评论登录
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { renderMarkdown } from "@/lib/markdown";
 import type { WikiTerm } from "@/lib/api";
 
@@ -21,6 +22,7 @@ export default function MarkdownView({
   wikiTerms?: WikiTerm[];
 }) {
   const rootRef = useRef<HTMLElement>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const root = rootRef.current;
@@ -57,6 +59,7 @@ export default function MarkdownView({
     if (!root || wikiTerms.length === 0) return;
     const terms = [...wikiTerms].sort((a, b) => b.term.length - a.term.length);
     const used = new Set<string>();
+    const cleanups: Array<() => void> = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const textNodes: Text[] = [];
     while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
@@ -92,13 +95,28 @@ export default function MarkdownView({
         }
         const link = document.createElement("a");
         link.className = "wiki-link";
-        link.href = `https://zh.wikipedia.org/wiki/${encodeURIComponent(best.pageTitle.replaceAll(" ", "_"))}`;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.title = `中文维基百科：${best.pageTitle}`;
+        const internalHref = `/wiki/${encodeURIComponent(best.pageTitle)}`;
+        link.href = internalHref;
+        link.title = `站内词条：${best.pageTitle}`;
         link.dataset.wikiTitle = best.pageTitle;
         link.textContent = text.slice(best.position, best.position + best.term.length);
-        link.setAttribute("aria-label", `${link.textContent}，在中文维基百科中查看`);
+        link.setAttribute("aria-label", `${link.textContent}，查看站内词条`);
+        const openEntry = (event: MouseEvent) => {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          ) {
+            return;
+          }
+          event.preventDefault();
+          navigate(internalHref);
+        };
+        link.addEventListener("click", openEntry);
+        cleanups.push(() => link.removeEventListener("click", openEntry));
         fragment.appendChild(link);
         used.add(best.key);
         cursor = best.position + best.term.length;
@@ -109,7 +127,8 @@ export default function MarkdownView({
       if (cursor < text.length) fragment.appendChild(document.createTextNode(text.slice(cursor)));
       textNode.parentNode?.replaceChild(fragment, textNode);
     }
-  }, [source, wikiTerms]);
+    return () => cleanups.forEach((cleanup) => cleanup());
+  }, [navigate, source, wikiTerms]);
 
   return (
     <article

@@ -244,6 +244,86 @@ html[data-tech-theme="light"] .tech-app {
 .tech-tag-card:hover { border-color: var(--tech-line-strong); background: var(--tech-bg-soft); }
 .tech-tag-card small { color: var(--tech-fg-dim); font-family: var(--tech-mono); font-size: 10.5px; }
 
+/* ── 站内 Wiki ── */
+.tech-wiki-index-tools {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin-bottom: 18px;
+}
+.tech-wiki-index-tools label {
+  width: min(420px, 100%); min-height: 42px; display: flex; align-items: center; gap: 8px;
+  padding: 0 12px; border: 1px solid var(--tech-line); border-radius: 7px;
+  background: var(--tech-bg-elev); color: var(--tech-fg-dim);
+}
+.tech-wiki-index-tools input {
+  min-width: 0; flex: 1; border: 0; outline: 0; background: transparent;
+  color: var(--tech-fg); font: inherit; font-size: 13px;
+}
+.tech-wiki-index-tools > span { color: var(--tech-fg-dim); font-family: var(--tech-mono); font-size: 10.5px; }
+.tech-wiki-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tech-wiki-card {
+  min-width: 0; min-height: 96px; display: grid; grid-template-columns: 28px minmax(0, 1fr);
+  align-content: center; gap: 4px 10px; padding: 15px;
+  border: 1px solid var(--tech-line); border-radius: 8px; background: var(--tech-bg-elev);
+  transition: border-color 0.18s, background 0.18s;
+}
+.tech-wiki-card:hover { border-color: var(--tech-line-strong); background: var(--tech-bg-soft); }
+.tech-wiki-card > span {
+  grid-row: 1 / 3; width: 28px; height: 28px; display: grid; place-items: center;
+  border-radius: 6px; background: var(--tech-accent-soft); color: var(--tech-accent);
+}
+.tech-wiki-card strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.tech-wiki-card small {
+  overflow: hidden; color: var(--tech-fg-dim); font-size: 10.5px;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+
+.tech-wiki-entry { display: grid; gap: 28px; }
+.tech-wiki-entry-head {
+  display: grid; gap: 12px; padding-bottom: 26px; border-bottom: 1px solid var(--tech-line);
+}
+.tech-wiki-entry-kicker {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  color: var(--tech-fg-dim); font-size: 11px;
+}
+.tech-wiki-entry-kicker a { display: inline-flex; align-items: center; gap: 6px; }
+.tech-wiki-entry-kicker a:hover { color: var(--tech-fg); }
+.tech-wiki-entry-head h1 {
+  margin: 0; font-family: var(--tech-serif); font-size: clamp(42px, 6vw, 70px);
+  font-weight: 500; line-height: 1.03; letter-spacing: 0;
+}
+.tech-wiki-entry-head > p:last-child {
+  max-width: 60ch; margin: 0; color: var(--tech-fg-muted); font-size: 15px; line-height: 1.8;
+}
+.tech-wiki-entry-layout {
+  display: grid; grid-template-columns: minmax(0, 760px) 250px;
+  gap: 48px; align-items: start;
+}
+.tech-wiki-entry-copy { min-width: 0; color: var(--tech-fg); font-size: 15.5px; line-height: 1.9; }
+.tech-wiki-entry-copy > p { margin: 0 0 17px; color: inherit; }
+.tech-wiki-entry-mark {
+  display: flex; align-items: center; gap: 9px; margin-bottom: 22px; padding-bottom: 12px;
+  border-bottom: 1px solid var(--tech-line); color: var(--tech-fg-dim); font-family: var(--tech-mono); font-size: 10.5px;
+}
+.tech-wiki-entry-mark svg { color: var(--tech-accent); }
+.tech-wiki-entry-source {
+  position: sticky; top: 84px; display: grid; gap: 9px; padding: 16px;
+  border: 1px solid var(--tech-line); border-radius: 8px; background: var(--tech-bg-elev);
+}
+.tech-wiki-entry-source img {
+  width: 100%; aspect-ratio: 16 / 10; object-fit: contain; padding: 12px;
+  border: 1px solid var(--tech-line); border-radius: 6px; background: var(--tech-bg-soft);
+}
+.tech-wiki-entry-source > span {
+  color: var(--tech-fg-dim); font-family: var(--tech-mono); font-size: 9px;
+  letter-spacing: 0.12em; text-transform: uppercase;
+}
+.tech-wiki-entry-source strong { font-size: 14px; }
+.tech-wiki-entry-source p { margin: 0 0 4px; color: var(--tech-fg-muted); font-size: 11.5px; line-height: 1.7; }
+.tech-wiki-entry-source a {
+  display: inline-flex; align-items: center; gap: 6px; color: var(--tech-accent); font-size: 11.5px;
+}
+.tech-wiki-entry-source a:hover { color: var(--tech-fg); }
+
 /* ── 文章页 ── */
 .tech-reading-progress { position: fixed; top: 0; left: 248px; right: 0; height: 2px; z-index: 40; background: transparent; }
 .tech-reading-progress span { display: block; height: 100%; background: var(--tech-accent); transition: width 0.1s linear; }
@@ -295,7 +375,7 @@ html[data-tech-theme="light"] .tech-app {
   text-decoration-style: dotted;
 }
 .tech-article-body .markdown-body a.wiki-link::after {
-  content: "中文维基百科 · " attr(data-wiki-title);
+  content: "站内词条 · " attr(data-wiki-title);
   position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30;
   width: max-content; max-width: min(280px, 72vw); padding: 7px 9px;
   border: 1px solid var(--tech-line-strong); border-radius: 6px;
@@ -467,17 +547,29 @@ html[data-tech-theme="light"] .article-comments-error { color: #9b3832; }
   .tech-post-row-tags { display: none; }
   .tech-post-row-minutes { font-size: 10px; }
   .tech-collection-grid, .tech-repo-grid { grid-template-columns: minmax(0, 1fr); }
+  .tech-wiki-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tech-wiki-entry-layout { grid-template-columns: minmax(0, 1fr); }
+  .tech-wiki-entry-source { position: static; }
   .tech-article-head h1 { font-size: clamp(32px, 9vw, 44px); }
   .tech-article-nav { grid-template-columns: minmax(0, 1fr); }
   .tech-article-kicker-row { align-items: flex-start; }
   .tech-language-switch button { width: 44px; min-height: 44px; padding: 0; }
   .tech-language-long { display: none; }
   .tech-language-short { display: inline; }
+  .tech-article-body .markdown-body a.wiki-link::after { display: none; }
   .article-comments-head { align-items: flex-start; }
   .article-comments-user span { display: none; }
   .article-comments-login,
   .article-comment-composer-foot button { min-height: 44px; }
   .article-comment-composer-foot { padding-block: 8px; }
+}
+
+@media (max-width: 560px) {
+  .tech-wiki-index-tools { align-items: stretch; flex-direction: column; }
+  .tech-wiki-index-tools > span { align-self: flex-end; }
+  .tech-wiki-grid { grid-template-columns: minmax(0, 1fr); }
+  .tech-wiki-entry-head h1 { font-size: clamp(36px, 11vw, 50px); }
+  .tech-wiki-entry-layout { gap: 28px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

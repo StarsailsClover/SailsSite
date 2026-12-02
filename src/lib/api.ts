@@ -235,6 +235,20 @@ export type WikiTerm = {
   pageTitle: string;
   pageId: number | null;
   priority: number;
+  postCount?: number;
+};
+
+export type WikiEntry = {
+  pageTitle: string;
+  displayTitle: string;
+  description: string;
+  extract: string;
+  thumbnailUrl: string;
+  sourceUrl: string;
+  licenseName: string;
+  licenseUrl: string;
+  fetchedAt: string;
+  expiresAt: string;
 };
 
 export type CommentAuthor = {
@@ -277,7 +291,15 @@ export type WikiBlocklistEntry = {
 export type AdminWikiSettings = {
   terms: WikiTerm[];
   blocklist: WikiBlocklistEntry[];
-  missing?: string[];
+  summary?: {
+    scanned: number;
+    skipped: number;
+    candidates: number;
+    resolved: number;
+    links: number;
+    titleDumpStale: boolean;
+    errors: Array<{ from: string; error: string }>;
+  };
 };
 
 export type GitHubOverview = {
@@ -445,9 +467,21 @@ export async function getPostWithTranslation(slug: string, lang = "zh") {
   );
 }
 
-export async function listWikiTerms() {
-  const data = await request<{ terms: WikiTerm[] }>("/api/v1/wiki/terms");
+export async function listWikiTerms(postSlug?: string) {
+  const search = new URLSearchParams();
+  if (postSlug) search.set("post", postSlug);
+  const suffix = search.size ? `?${search}` : "";
+  const data = await request<{ terms: WikiTerm[] }>(
+    `/api/v1/wiki/terms${suffix}`,
+  );
   return data.terms;
+}
+
+export async function getWikiEntry(pageTitle: string) {
+  const data = await request<{ entry: WikiEntry }>(
+    `/api/v1/wiki/entries/${encodeURIComponent(pageTitle)}`,
+  );
+  return data.entry;
 }
 
 export async function listAdminComments(
@@ -499,22 +533,10 @@ export async function getAdminWikiSettings(csrfToken: string) {
   );
 }
 
-export async function saveAdminWikiTerms(
-  csrfToken: string,
-  terms: WikiTerm[],
-) {
-  const data = await request<{ terms: WikiTerm[] }>(
-    "/api/v1/admin/wiki/terms",
-    { method: "PUT", body: jsonBody({ terms }) },
-    csrfToken,
-  );
-  return data.terms;
-}
-
-export async function bootstrapAdminWiki(csrfToken: string) {
+export async function scanAdminWiki(csrfToken: string, force = false) {
   return request<AdminWikiSettings>(
-    "/api/v1/admin/wiki/bootstrap",
-    { method: "POST", body: "{}" },
+    "/api/v1/admin/wiki/scan",
+    { method: "POST", body: jsonBody({ force }) },
     csrfToken,
   );
 }
@@ -609,6 +631,12 @@ export function proxyXMedia(url: string) {
   return url.startsWith("http")
     ? `/x-media?url=${encodeURIComponent(url)}`
     : url;
+}
+
+export function proxyWikiImage(url: string) {
+  return url.startsWith("https://")
+    ? `/api/v1/wiki/image?url=${encodeURIComponent(url)}`
+    : "";
 }
 
 export async function listTags() {

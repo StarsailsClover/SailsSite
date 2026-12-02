@@ -2948,6 +2948,16 @@
   padding: 18px clamp(22px, 4vw, 50px) 10px;
 }
 
+.studio-wiki-scan-note {
+  margin: 16px clamp(22px, 4vw, 50px) 0;
+  padding: 10px 12px;
+  border-left: 3px solid #8d7450;
+  background: rgba(196, 165, 111, 0.09);
+  color: #6d624f;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
 .studio-wiki-toolbar > span {
   color: #7a857d;
   font-size: 10px;
@@ -3039,6 +3049,22 @@
   white-space: nowrap;
 }
 
+.studio-wiki-term-row strong small {
+  margin-left: 7px;
+  color: #8b948d;
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.studio-wiki-page-title {
+  min-width: 0;
+  overflow: hidden;
+  color: #5f6c63;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .studio-wiki-term-row input {
   min-height: 38px;
 }
@@ -3126,7 +3152,8 @@
     grid-column: 1;
   }
 
-  .studio-wiki-term-row input {
+  .studio-wiki-term-row input,
+  .studio-wiki-page-title {
     grid-column: 1;
   }
 

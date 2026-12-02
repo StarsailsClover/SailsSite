@@ -21,9 +21,9 @@ import {
 type CommentStatus = "pending" | "visible" | "hidden";
 
 const statusOptions: Array<{ value: CommentStatus | "all"; label: string }> = [
-  { value: "pending", label: "待审核" },
   { value: "visible", label: "已公开" },
   { value: "hidden", label: "已隐藏" },
+  { value: "pending", label: "待审核" },
   { value: "all", label: "全部" },
 ];
 
@@ -53,7 +53,7 @@ export default function StudioComments({
   onNotice: (message: string) => void;
   onExpired: () => void;
 }) {
-  const [status, setStatus] = useState<CommentStatus | "all">("pending");
+  const [status, setStatus] = useState<CommentStatus | "all">("visible");
   const [comments, setComments] = useState<ArticleComment[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [loading, setLoading] = useState(true);

@@ -9,6 +9,7 @@ import {
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Archive,
+  BookMarked,
   BookOpen,
   Github,
   Home,
@@ -31,6 +32,7 @@ const navItems = [
   { to: "/articles", label: "文章", icon: BookOpen },
   { to: "/archive", label: "归档", icon: Archive },
   { to: "/tags", label: "标签", icon: TagIcon },
+  { to: "/wiki", label: "Wiki", icon: BookMarked },
   { to: "/works", label: "作品", icon: Wrench },
   { to: "/about", label: "关于", icon: UserRound },
 ];

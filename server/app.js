@@ -37,10 +37,8 @@ import {
   sessionCookie,
   verifyPassword,
 } from "./security.js";
-import {
-  WIKI_DEFAULT_BLOCKLIST,
-  resolveWikiTerms,
-} from "./wiki-terms.js";
+import { loadWikiEntry } from "./wiki-entry.js";
+import { scanTechWikiPosts } from "./wiki-catalog.mjs";
 
 class HttpError extends Error {
   constructor(status, code, message, details) {
@@ -1545,49 +1543,47 @@ export function createApp(config) {
       return sendJson(res, 200, { user }, adminCacheHeaders());
     }
 
+    if (
+      url.pathname.startsWith("/api/v1/admin/wiki/") &&
+      channel !== "tech"
+    ) {
+      throw new NotFoundError("接口不存在");
+    }
+
     if (url.pathname === "/api/v1/admin/wiki/terms" && req.method === "GET") {
       return sendJson(
         res,
         200,
-        { terms: db.listWikiTerms(), blocklist: db.listWikiBlocklist() },
+        {
+          terms: db.listDetectedWikiTerms(),
+          blocklist: db.listWikiBlocklist(),
+        },
         adminCacheHeaders(),
       );
-    }
-    if (url.pathname === "/api/v1/admin/wiki/terms" && req.method === "PUT") {
-      const body = requireJsonBody(await readJson(req, config.jsonLimit));
-      if (!Array.isArray(body.terms)) throw new ValidationError("terms 必须是数组");
-      const terms = db.replaceWikiTerms(
-        body.terms
-          .filter((item) => item && typeof item.term === "string" && typeof item.pageTitle === "string")
-          .slice(0, 5000),
-        session.username,
-      );
-      return sendJson(res, 200, { terms }, adminCacheHeaders());
     }
     if (url.pathname === "/api/v1/admin/wiki/blocklist" && req.method === "POST") {
       const body = requireJsonBody(await readJson(req, config.jsonLimit));
       const blocklist = db.addWikiBlocklist(body.term, body.reason, session.username);
       return sendJson(res, 200, { blocklist }, adminCacheHeaders());
     }
-    if (url.pathname === "/api/v1/admin/wiki/bootstrap" && req.method === "POST") {
-      const resolved = await resolveWikiTerms();
-      const merged = new Map(
-        db.listAllWikiTerms().map((item) => [item.term, item]),
-      );
-      for (const item of resolved.resolved) merged.set(item.term, item);
-      const terms = db.replaceWikiTerms(
-        [...merged.values()],
-        session.username,
-      );
-      const blocklist = db.addWikiBlocklistMany(
-        WIKI_DEFAULT_BLOCKLIST,
-        "默认常见词保护",
-        session.username,
-      );
+    if (
+      ["/api/v1/admin/wiki/scan", "/api/v1/admin/wiki/bootstrap"].includes(
+        url.pathname,
+      ) &&
+      req.method === "POST"
+    ) {
+      const body = requireJsonBody(await readJson(req, config.jsonLimit));
+      const summary = await scanTechWikiPosts(db, {
+        force: body.force === true,
+      });
       return sendJson(
         res,
         200,
-        { terms, blocklist, missing: resolved.missing },
+        {
+          summary,
+          terms: db.listDetectedWikiTerms(),
+          blocklist: db.listWikiBlocklist(),
+        },
         adminCacheHeaders(),
       );
     }
@@ -1954,15 +1950,93 @@ export function createApp(config) {
     }
 
     if (url.pathname === "/api/v1/wiki/terms" && req.method === "GET") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
+      const slug = getParam(url, "post");
+      let terms;
+      if (slug) {
+        const post = db.getPublishedBySlug(slug, "tech");
+        if (!post) throw new NotFoundError("文章不存在");
+        terms = db.listPostWikiTerms(post.id);
+      } else {
+        terms = db.listDetectedWikiTerms();
+      }
       return sendJson(
         res,
         200,
-        { terms: db.listWikiTerms() },
+        { terms },
         publicCacheHeaders(60),
       );
     }
 
+    if (url.pathname === "/api/v1/wiki/image" && req.method === "GET") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
+      let source;
+      try {
+        source = new URL(getParam(url, "url"));
+      } catch {
+        throw new ValidationError("图片地址无效");
+      }
+      if (
+        source.protocol !== "https:" ||
+        !["upload.wikimedia.org", "thumb.wikimedia.org"].includes(source.hostname) ||
+        source.username ||
+        source.password
+      ) {
+        throw new ValidationError("不允许代理这个图片地址");
+      }
+      const upstream = await fetch(source, {
+        headers: {
+          "User-Agent": "SailsSiteWikiImage/1 (https://sails.oxygenai.top)",
+          Accept: "image/avif,image/webp,image/png,image/jpeg,image/*",
+        },
+        signal: AbortSignal.timeout(20_000),
+      });
+      const contentType = String(upstream.headers.get("content-type") || "");
+      if (!upstream.ok || !contentType.startsWith("image/")) {
+        throw new HttpError(502, "wiki_image_unavailable", "词条图片暂时不可用");
+      }
+      const declaredLength = Number(upstream.headers.get("content-length") || 0);
+      if (declaredLength > 8 * 1024 * 1024) {
+        throw new HttpError(413, "wiki_image_too_large", "词条图片过大");
+      }
+      const body = Buffer.from(await upstream.arrayBuffer());
+      if (body.length > 8 * 1024 * 1024) {
+        throw new HttpError(413, "wiki_image_too_large", "词条图片过大");
+      }
+      res.writeHead(200, {
+        "Content-Type": contentType,
+        "Content-Length": body.length,
+        "Cache-Control": "public, max-age=604800, s-maxage=604800",
+        "X-Content-Type-Options": "nosniff",
+      });
+      return res.end(body);
+    }
+
+    const wikiEntryMatch = url.pathname.match(
+      /^\/api\/v1\/wiki\/entries\/([^/]+)$/,
+    );
+    if (wikiEntryMatch && req.method === "GET") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
+      const pageTitle = decodeURIComponent(wikiEntryMatch[1]);
+      try {
+        const entry = await loadWikiEntry(db, pageTitle);
+        return sendJson(
+          res,
+          200,
+          { entry },
+          publicCacheHeaders(3600),
+        );
+      } catch (error) {
+        throw new HttpError(
+          503,
+          "wiki_entry_unavailable",
+          `词条暂时不可用：${String(error?.message || error).slice(0, 120)}`,
+        );
+      }
+    }
+
     if (url.pathname === "/api/v1/comments" && req.method === "GET") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
       const slug = getParam(url, "post");
       const post = slug ? db.getPublishedBySlug(slug, channel) : null;
       if (!post) throw new NotFoundError("文章不存在");
@@ -1975,6 +2049,7 @@ export function createApp(config) {
     }
 
     if (url.pathname === "/api/v1/comments" && req.method === "POST") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
       if (!isSameOriginRequest(req)) {
         throw new HttpError(403, "origin_rejected", "请求来源未获允许");
       }
@@ -2005,20 +2080,20 @@ export function createApp(config) {
         if (!parent || parent.postId !== post.id) throw new ValidationError("回复目标无效");
         parentId = parent.id;
       }
-      const trusted = db.hasVisibleComment(user.id);
       const comment = db.createComment({
         postId: post.id,
         channel,
         userId: user.id,
         parentId,
         bodyMarkdown: text,
-        status: trusted ? "visible" : "pending",
+        status: "visible",
       });
       return sendJson(res, 201, { comment }, { "Cache-Control": "no-store" });
     }
 
     const commentMatch = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)$/);
     if (commentMatch && req.method === "DELETE") {
+      if (channel !== "tech") throw new NotFoundError("接口不存在");
       if (!isSameOriginRequest(req)) {
         throw new HttpError(403, "origin_rejected", "请求来源未获允许");
       }
@@ -2412,17 +2487,20 @@ export function createApp(config) {
           throw new HttpError(429, "rate_limited", "请求过于频繁");
         }
         if (url.pathname.startsWith("/api/v1")) {
-          const version = String(req.headers["x-sails-api-version"] || "");
-          if (version !== config.apiVersion) {
-            throw new HttpError(
-              426,
-              "api_version_required",
-              `请发送 X-Sails-API-Version: ${config.apiVersion}`,
-              { currentVersion: config.apiVersion },
-            );
+          const versionExempt = url.pathname === "/api/v1/wiki/image";
+          if (!versionExempt) {
+            const version = String(req.headers["x-sails-api-version"] || "");
+            if (version !== config.apiVersion) {
+              throw new HttpError(
+                426,
+                "api_version_required",
+                `请发送 X-Sails-API-Version: ${config.apiVersion}`,
+                { currentVersion: config.apiVersion },
+              );
+            }
+            res.setHeader("X-Sails-API-Version", config.apiVersion);
+            res.setHeader("Vary", "X-Sails-API-Version");
           }
-          res.setHeader("X-Sails-API-Version", config.apiVersion);
-          res.setHeader("Vary", "X-Sails-API-Version");
         }
         return await handlePublic(req, res, url);
       }

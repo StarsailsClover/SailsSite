@@ -46,6 +46,8 @@ const TechAbout = lazy(() =>
   import("@/tech/TechPages").then((module) => ({ default: module.TechAbout })),
 );
 const TechArticle = lazy(() => import("@/tech/TechArticle"));
+const TechWikiIndex = lazy(() => import("@/tech/TechWikiIndex"));
+const TechWikiEntry = lazy(() => import("@/tech/TechWikiEntry"));
 
 const navItems = [
   { to: "/", key: "villa", icon: HomeIcon },
@@ -122,6 +124,8 @@ function TechRoutes() {
       <Route path="/archive" element={<TechArchive />} />
       <Route path="/tags" element={<TechTags />} />
       <Route path="/tags/:tag" element={<TechTagDetail />} />
+      <Route path="/wiki" element={<TechWikiIndex />} />
+      <Route path="/wiki/:title" element={<TechWikiEntry />} />
       <Route path="/works" element={<TechWorks />} />
       <Route path="/about" element={<TechAbout />} />
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { createApp } from "./app.js";
 import { renderMarkdown } from "./content.js";
 import { seedPosts } from "./seed.js";
-import { hashPassword } from "./security.js";
+import { hashPassword, hashToken } from "./security.js";
 
 function makeWav(seconds = 1, sampleRate = 8000) {
   const samples = seconds * sampleRate;
@@ -61,6 +61,8 @@ test("public and admin API flow", async (t) => {
     sessionCookieName: "sails_session",
     sessionMaxAgeMs: 60_000,
     sessionIdleMs: 60_000,
+    commentSessionCookieName: "sails_comment",
+    commentSessionMaxAgeMs: 60_000,
     apiVersion: "1",
     jsonLimit: 2 * 1024 * 1024,
     uploadLimit: 12 * 1024 * 1024,
@@ -671,7 +673,9 @@ test("public and admin API flow", async (t) => {
           headers: {
             Host: host,
             Origin: `https://${host}`,
-            "X-Sails-API-Version": "1",
+            ...(options.omitApiVersion
+              ? {}
+              : { "X-Sails-API-Version": "1" }),
             ...(payload ? { "Content-Length": payload.length } : {}),
             ...(options.headers || {}),
           },
@@ -740,6 +744,100 @@ test("public and admin API flow", async (t) => {
     [],
   );
   const techPost = techPostResponse.body.post;
+  const commentUser = app.db.upsertCommentUser({
+    githubId: 9001,
+    login: "tech-commenter",
+    name: "Tech Commenter",
+    avatarUrl: "",
+  });
+  app.db.createCommentSession(
+    hashToken("tech-comment-session"),
+    commentUser.id,
+    60_000,
+  );
+  const commentResponse = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/comments",
+    {
+      method: "POST",
+      headers: {
+        Cookie: "sails_comment=tech-comment-session",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        postSlug: "tech-channel-post",
+        body: "直接显示的评论",
+      }),
+    },
+  );
+  assert.equal(commentResponse.status, 201);
+  assert.equal(commentResponse.body.comment.status, "visible");
+  const visibleComments = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/comments?post=tech-channel-post",
+  );
+  assert.equal(visibleComments.body.comments.length, 1);
+  assert.equal(visibleComments.body.comments[0].bodyMarkdown, "直接显示的评论");
+  assert.equal(
+    (await hostApi(
+      "sails.primaai.top",
+      "/api/v1/comments?post=local-first-editor",
+    )).status,
+    404,
+  );
+  app.db.replacePostWikiTerms(
+    techPost.id,
+    [
+      {
+        term: "超椭圆",
+        pageTitle: "超橢圓",
+        pageId: 3221271,
+        position: 0,
+        priority: 3,
+      },
+    ],
+    "test",
+  );
+  const postWikiTerms = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/wiki/terms?post=tech-channel-post",
+  );
+  assert.equal(postWikiTerms.status, 200);
+  assert.equal(postWikiTerms.body.terms[0].pageTitle, "超橢圓");
+  const now = new Date();
+  app.db.upsertWikiEntry({
+    pageTitle: "超橢圓",
+    displayTitle: "超椭圆",
+    description: "几何概念",
+    extract: "超椭圆是一种几何曲线。",
+    thumbnailUrl: "",
+    sourceUrl: "https://zh.wikipedia.org/wiki/%E8%B6%85%E6%A9%A2%E5%9C%93",
+    licenseName: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    fetchedAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 60_000).toISOString(),
+  });
+  const wikiEntry = await hostApi(
+    "sails.oxygenai.top",
+    `/api/v1/wiki/entries/${encodeURIComponent("超橢圓")}`,
+  );
+  assert.equal(wikiEntry.status, 200);
+  assert.equal(wikiEntry.body.entry.displayTitle, "超椭圆");
+  assert.equal(
+    (await hostApi(
+      "sails.primaai.top",
+      `/api/v1/wiki/entries/${encodeURIComponent("超橢圓")}`,
+    )).status,
+    404,
+  );
+  assert.equal(
+    (await hostApi(
+      "sails.oxygenai.top",
+      `/api/v1/wiki/image?url=${encodeURIComponent("https://example.com/a.png")}`,
+      { omitApiVersion: true },
+    )).status,
+    400,
+  );
   const translationHash = createHash("sha256")
     .update(`${techPost.title}\n${techPost.description}\n${techPost.bodyMarkdown}`)
     .digest("hex");

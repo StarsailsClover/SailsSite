@@ -90,7 +90,7 @@ export default function TechArticle() {
 
   useEffect(() => {
     let active = true;
-    listWikiTerms()
+    listWikiTerms(slug)
       .then((items) => {
         if (active) setWikiTerms(items);
       })
@@ -98,7 +98,7 @@ export default function TechArticle() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [slug]);
 
   useEffect(() => {
     let active = true;
