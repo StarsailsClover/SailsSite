@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
-import { listPosts, listTags, type PostSummary, type TagSummary } from "@/lib/api";
+import {
+  listCollections,
+  listPosts,
+  listTags,
+  type CollectionSummary,
+  type PostSummary,
+  type TagSummary,
+} from "@/lib/api";
 
 const PAGE_SIZE = 12;
 
@@ -17,10 +24,12 @@ export default function TechArticles() {
   const [posts, setPosts] = useState<PostSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [tags, setTags] = useState<TagSummary[]>([]);
+  const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     listTags().then(setTags).catch(() => setTags([]));
+    listCollections().then(setCollections).catch(() => setCollections([]));
   }, []);
 
   useEffect(() => {
@@ -60,6 +69,28 @@ export default function TechArticles() {
         <h1>文章</h1>
         <p>共 {total} 篇 · 按发布时间排序</p>
       </header>
+
+      {collections.length > 0 && (
+        <section className="tech-subsection">
+          <h2>文章合集</h2>
+          <div className="tech-collection-grid">
+            {collections.map((collection) => (
+              <Link
+                key={collection.id}
+                to={`/collections/${encodeURIComponent(collection.slug)}`}
+                className="tech-collection-card"
+              >
+                <span>{collection.postCount} 篇</span>
+                <strong>{collection.title}</strong>
+                <p>{collection.description || "尚未写下合集简介。"}</p>
+                <span className="tech-text-link">
+                  查看合集 <ArrowUpRight size={13} />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="tech-filters" role="list">
         <button

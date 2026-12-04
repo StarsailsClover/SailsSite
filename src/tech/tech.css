@@ -48,6 +48,7 @@ html[data-tech-theme="light"] .tech-app {
 .tech-app button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .tech-app p { color: inherit; }
 .tech-app :focus-visible { outline: 2px solid var(--tech-accent); outline-offset: 2px; }
+.tech-app .markdown-body blockquote { color: var(--tech-fg-muted); }
 
 /* ── 左侧导航 ── */
 .tech-rail {
@@ -465,6 +466,10 @@ html[data-tech-theme="light"] .tech-article-body .markdown-body pre.code-block {
 .tech-article-body .markdown-body table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tech-article-body .markdown-body th,
 .tech-article-body .markdown-body td { padding: 8px 10px; border: 1px solid var(--tech-line); text-align: left; }
+html[data-tech-theme="light"] .tech-app .hljs-comment,
+html[data-tech-theme="light"] .tech-app .hljs-quote {
+  color: rgba(230, 236, 234, 0.72);
+}
 
 .tech-toc { position: sticky; top: 84px; display: grid; gap: 10px; padding-left: 18px; border-left: 1px solid var(--tech-line); }
 .tech-toc > p { margin: 0; color: var(--tech-fg-dim); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; }

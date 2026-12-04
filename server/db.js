@@ -45,7 +45,9 @@ function rowToPost(row, { includeBody = true } = {}) {
   };
   if (includeBody) {
     post.bodyMarkdown = row.body_markdown;
-    post.bodyHtml = row.body_html;
+    // Re-render on read so existing posts pick up Markdown pipeline upgrades
+    // without requiring an article edit or a database migration.
+    post.bodyHtml = renderMarkdown(row.body_markdown);
   }
   return post;
 }

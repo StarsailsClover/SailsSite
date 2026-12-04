@@ -147,7 +147,8 @@ test("public and admin API flow", async (t) => {
     body: JSON.stringify({
       title: "测试文章",
       slug: "test-article",
-      bodyMarkdown: "# Hello\n\n<script>alert(1)</script>\n\n正文。",
+      bodyMarkdown:
+        "# Hello\n\n<script>alert(1)</script>\n\n正文 $E = mc^2$。",
       tags: ["Test"],
       status: "draft",
     }),
@@ -160,7 +161,8 @@ test("public and admin API flow", async (t) => {
     body: JSON.stringify({
       title: "测试文章",
       slug: "test-article",
-      bodyMarkdown: "# Hello\n\n<script>alert(1)</script>\n\n正文。",
+      bodyMarkdown:
+        "# Hello\n\n<script>alert(1)</script>\n\n正文 $E = mc^2$。",
       tags: ["Test"],
       status: "draft",
     }),
@@ -202,6 +204,8 @@ test("public and admin API flow", async (t) => {
 
   response = await api("/api/v1/posts/test-article");
   assert.equal(response.status, 200);
+  const publicMathPost = await response.json();
+  assert.match(publicMathPost.post.bodyHtml, /class="katex"/);
 
   response = await api("/api/v1/tags/Test");
   assert.equal(response.status, 200);

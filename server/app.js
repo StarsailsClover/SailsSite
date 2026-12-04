@@ -657,8 +657,12 @@ function etagFor(post, translations = [], collections = []) {
   const collectionStamp = collections
     .map((item) => `${item.id}:${item.version}:${item.updatedAt}`)
     .join("|");
+  const bodyHtmlStamp = createHash("sha1")
+    .update(post.bodyHtml || "")
+    .digest("hex")
+    .slice(0, 10);
   return `W/"${post.version}-${createHash("sha1")
-    .update(`${post.updatedAt}|${translationStamp}|${collectionStamp}`)
+    .update(`${post.updatedAt}|${bodyHtmlStamp}|${translationStamp}|${collectionStamp}`)
     .digest("hex")
     .slice(0, 10)}"`;
 }
