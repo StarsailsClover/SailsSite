@@ -19,6 +19,7 @@ export type PostSummary = {
 export type Post = PostSummary & {
   bodyMarkdown: string;
   bodyHtml: string;
+  collections: CollectionSummary[];
 };
 
 export type AdminSession = {

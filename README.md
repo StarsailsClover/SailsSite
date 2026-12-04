@@ -10,6 +10,8 @@ stored in this repository.
 
 - Markdown articles with drafts, publishing, revisions, duplicate and
   conflict-safe saves
+- Local KaTeX rendering for inline and display formulas, including fenced-code
+  exclusion and fixed-position copy controls
 - Multi-reader passage annotations with shared threads, participant counts,
   inline highlights, and annotation quotes in article comments
 - Article collections with editable descriptions and visitor ordering

@@ -371,6 +371,19 @@ export default function TechArticle() {
             </span>
           )}
         </div>
+        {(post.collections ?? []).length > 0 && (
+          <div className="tech-article-collections">
+            <span>收录于</span>
+            {post.collections.map((collection) => (
+              <Link
+                key={collection.id}
+                to={`/collections/${encodeURIComponent(collection.slug)}`}
+              >
+                {collection.title}
+              </Link>
+            ))}
+          </div>
+        )}
         {requestedTranslationMissing && (
           <p className="tech-translation-notice" role="status">
             该语言的新译文尚未就绪，当前显示中文原文。中文内容变化后，定时任务会自动更新译文。

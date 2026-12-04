@@ -46,6 +46,7 @@ const TechAbout = lazy(() =>
   import("@/tech/TechPages").then((module) => ({ default: module.TechAbout })),
 );
 const TechArticle = lazy(() => import("@/tech/TechArticle"));
+const TechCollection = lazy(() => import("@/tech/TechCollection"));
 const TechWikiIndex = lazy(() => import("@/tech/TechWikiIndex"));
 const TechWikiEntry = lazy(() => import("@/tech/TechWikiEntry"));
 
@@ -121,6 +122,7 @@ function TechRoutes() {
       <Route path="/" element={<TechHome />} />
       <Route path="/articles" element={<TechArticles />} />
       <Route path="/articles/:slug" element={<TechArticle />} />
+      <Route path="/collections/:slug" element={<TechCollection />} />
       <Route path="/archive" element={<TechArchive />} />
       <Route path="/tags" element={<TechTags />} />
       <Route path="/tags/:tag" element={<TechTagDetail />} />

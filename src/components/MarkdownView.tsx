@@ -115,8 +115,10 @@ export default function MarkdownView({
     const root = rootRef.current;
     if (!root) return;
     const cleanups: Array<() => void> = [];
-    root.querySelectorAll<HTMLPreElement>("pre.code-block").forEach((pre) => {
-      if (pre.querySelector(".code-copy")) return;
+    root.querySelectorAll<HTMLElement>(".code-block-shell").forEach((shell) => {
+      if (shell.querySelector(".code-copy")) return;
+      const pre = shell.querySelector<HTMLPreElement>("pre.code-block");
+      if (!pre) return;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "code-copy";
@@ -135,7 +137,7 @@ export default function MarkdownView({
         }
       };
       button.addEventListener("click", copy);
-      pre.appendChild(button);
+      shell.appendChild(button);
       cleanups.push(() => button.removeEventListener("click", copy));
     });
     return () => cleanups.forEach((cleanup) => cleanup());

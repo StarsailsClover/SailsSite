@@ -716,6 +716,59 @@ test("public and admin API flow", async (t) => {
   });
   assert.equal(techPostResponse.status, 201);
   assert.equal(techPostResponse.body.post.channel, "tech");
+  const techCollectionResponse = await hostApi(
+    "sails-gg.oxygenai.top",
+    "/api/v1/admin/collections",
+    {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "X-CSRF-Token": login.csrfToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        title: "Tech collection",
+        slug: "tech-collection",
+        description: "Tech collection description",
+        status: "published",
+        sortOrder: "newest",
+      }),
+    },
+  );
+  assert.equal(techCollectionResponse.status, 201);
+  const techCollection = techCollectionResponse.body.collection;
+  const techCollectionPosts = await hostApi(
+    "sails-gg.oxygenai.top",
+    `/api/v1/admin/collections/${techCollection.id}/posts`,
+    {
+      method: "PUT",
+      headers: {
+        Cookie: cookie,
+        "X-CSRF-Token": login.csrfToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        postIds: [techPostResponse.body.post.id],
+        expectedVersion: techCollection.version,
+      }),
+    },
+  );
+  assert.equal(techCollectionPosts.status, 200);
+  const techPostWithCollections = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/posts/tech-channel-post",
+  );
+  assert.equal(techPostWithCollections.status, 200);
+  assert.equal(
+    techPostWithCollections.body.post.collections[0].slug,
+    "tech-collection",
+  );
+  const publicTechCollection = await hostApi(
+    "sails.oxygenai.top",
+    "/api/v1/collections/tech-collection",
+  );
+  assert.equal(publicTechCollection.status, 200);
+  assert.equal(publicTechCollection.body.posts[0].slug, "tech-channel-post");
 
   const techPublicList = await hostApi("sails.oxygenai.top", "/api/v1/posts?limit=50");
   assert.equal(techPublicList.status, 200);

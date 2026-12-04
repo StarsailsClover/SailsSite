@@ -151,15 +151,20 @@ export function TechWorks() {
               <h2>研究系列</h2>
               <div className="tech-collection-grid">
                 {collections.map((collection) => (
-                  <article key={collection.id} id={collection.slug} className="tech-collection-card">
+                  <Link
+                    key={collection.id}
+                    id={collection.slug}
+                    className="tech-collection-card"
+                    to={`/collections/${encodeURIComponent(collection.slug)}`}
+                  >
                     <span>{collection.postCount} 篇</span>
                     <strong>{collection.title}</strong>
                     <p>{collection.description || "尚未写下系列简介。"}</p>
-                    <Link className="tech-text-link" to={`/tags`}>
-                      浏览相关文章
+                    <span className="tech-text-link">
+                      查看合集
                       <ArrowUpRight size={13} />
-                    </Link>
-                  </article>
+                    </span>
+                  </Link>
                 ))}
               </div>
             </section>

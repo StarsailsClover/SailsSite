@@ -823,6 +823,29 @@ export class SiteDatabase {
     return rowToCollection(row);
   }
 
+  listPublishedCollectionsForPost(postId, channel = "personal") {
+    return this.db
+      .prepare(
+        `SELECT c.*, COUNT(all_posts.id) AS post_count
+         FROM collection_posts current
+         JOIN collections c ON c.id = current.collection_id
+         LEFT JOIN collection_posts cp ON cp.collection_id = c.id
+         LEFT JOIN posts all_posts
+           ON all_posts.id = cp.post_id
+          AND all_posts.deleted_at IS NULL
+          AND all_posts.status = 'published'
+          AND all_posts.published_at <= ?
+         WHERE current.post_id = ?
+           AND c.channel = ?
+           AND c.status = 'published'
+           AND c.deleted_at IS NULL
+         GROUP BY c.id
+         ORDER BY c.created_at DESC`,
+      )
+      .all(nowIso(), postId, channel)
+      .map(rowToCollection);
+  }
+
   listCollectionPosts(collectionId, { includeDrafts = false } = {}) {
     this.markDuePosts();
     const conditions = [

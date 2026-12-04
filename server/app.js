@@ -650,12 +650,15 @@ function adminCacheHeaders() {
   };
 }
 
-function etagFor(post, translations = []) {
+function etagFor(post, translations = [], collections = []) {
   const translationStamp = translations
     .map((item) => `${item.lang}:${item.translatedAt}`)
     .join("|");
+  const collectionStamp = collections
+    .map((item) => `${item.id}:${item.version}:${item.updatedAt}`)
+    .join("|");
   return `W/"${post.version}-${createHash("sha1")
-    .update(`${post.updatedAt}|${translationStamp}`)
+    .update(`${post.updatedAt}|${translationStamp}|${collectionStamp}`)
     .digest("hex")
     .slice(0, 10)}"`;
 }
@@ -1943,6 +1946,10 @@ export function createApp(config) {
     if (postMatch && req.method === "GET") {
       const post = db.getPublishedBySlug(decodeURIComponent(postMatch[1]), channel);
       if (!post) throw new NotFoundError("文章不存在");
+      const collections = db.listPublishedCollectionsForPost(
+        post.id,
+        channel,
+      );
       const sourceHash = postTranslationHash(post);
       const translations = db
         .listPostTranslations(post.id)
@@ -1956,7 +1963,7 @@ export function createApp(config) {
           translatedAt: item.translatedAt,
         }));
       const requested = String(getParam(url, "lang", "zh")).toLowerCase();
-      let payload = post;
+      let payload = { ...post, collections };
       let lang = "zh";
       if (requested === "en" || requested === "ko") {
         const translation = db.getPostTranslation(post.id, requested);
@@ -1967,6 +1974,7 @@ export function createApp(config) {
         ) {
           payload = {
             ...post,
+            collections,
             title: translation.title,
             description: translation.description,
             bodyMarkdown: translation.bodyMarkdown,
@@ -1978,9 +1986,9 @@ export function createApp(config) {
       if (lang !== "zh") {
         return sendJson(res, 200, { post: payload, lang, translations });
       }
-      const etag = etagFor(post, translations);
+      const etag = etagFor(post, translations, collections);
       if (req.headers["if-none-match"] === etag) return noBody(res, 304, { ETag: etag });
-      return sendJson(res, 200, { post, lang, translations }, { ...publicCacheHeaders(120), ETag: etag });
+      return sendJson(res, 200, { post: payload, lang, translations }, { ...publicCacheHeaders(120), ETag: etag });
     }
 
     if (url.pathname === "/api/v1/wiki/terms" && req.method === "GET") {

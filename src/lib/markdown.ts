@@ -1,6 +1,8 @@
 import { marked } from "marked";
+import type { TokenizerAndRendererExtension } from "marked";
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
+import katex from "katex";
 
 marked.setOptions({
   gfm: true,
@@ -13,6 +15,90 @@ function escapeAttribute(value: string) {
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
+}
+
+function decodeAttribute(value: string) {
+  return value
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
+function mathPlaceholder(text: string, displayMode: boolean) {
+  return `<span class="sails-math-placeholder" data-sails-math="${escapeAttribute(
+    text.trim(),
+  )}" data-sails-display="${displayMode ? "true" : "false"}"></span>`;
+}
+
+const blockMath: TokenizerAndRendererExtension = {
+  name: "sailsBlockMath",
+  level: "block",
+  start(src) {
+    const index = src.search(/\$\$|\\\[/);
+    return index >= 0 ? index : undefined;
+  },
+  tokenizer(src) {
+    const dollar = /^\$\$[ \t]*\n?([\s\S]+?)\n?[ \t]*\$\$(?:\n+|$)/.exec(src);
+    const bracket = /^\\\[([\s\S]+?)\\\](?:\n+|$)/.exec(src);
+    const match = dollar || bracket;
+    if (!match) return undefined;
+    return {
+      type: "sailsBlockMath",
+      raw: match[0],
+      text: match[1].trim(),
+      displayMode: true,
+    };
+  },
+  renderer(token) {
+    return mathPlaceholder(String(token.text || ""), true);
+  },
+};
+
+const inlineMath: TokenizerAndRendererExtension = {
+  name: "sailsInlineMath",
+  level: "inline",
+  start(src) {
+    const index = src.search(/\$|\\\(/);
+    return index >= 0 ? index : undefined;
+  },
+  tokenizer(src) {
+    const dollar =
+      /^\$(?!\$)(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$(?!\$)/.exec(src);
+    const paren = /^\\\(([^\n]+?)\\\)/.exec(src);
+    const match = dollar || paren;
+    if (!match) return undefined;
+    return {
+      type: "sailsInlineMath",
+      raw: match[0],
+      text: match[1].trim(),
+      displayMode: false,
+    };
+  },
+  renderer(token) {
+    return mathPlaceholder(String(token.text || ""), false);
+  },
+};
+
+function renderMathPlaceholders(html: string) {
+  return html.replace(
+    /<span class="sails-math-placeholder" data-sails-math="([^"]*)" data-sails-display="(true|false)"><\/span>/g,
+    (_match, encoded, display) => {
+      try {
+        return katex.renderToString(decodeAttribute(encoded), {
+          displayMode: display === "true",
+          throwOnError: false,
+          strict: "ignore",
+          trust: false,
+          output: "htmlAndMathml",
+          errorColor: "#c8514a",
+        });
+      } catch {
+        return `<code>${encoded}</code>`;
+      }
+    },
+  );
 }
 
 function transformMediaSyntax(markdown: string) {
@@ -42,7 +128,9 @@ const renderer = {
       language && hljs.getLanguage(language)
         ? hljs.highlight(text, { language }).value
         : hljs.highlightAuto(text).value;
-    return `<pre class="code-block" data-language="${escapeAttribute(language || "text")}"><code class="hljs">${highlighted}</code></pre>`;
+    return `<div class="code-block-shell"><pre class="code-block" data-language="${escapeAttribute(
+      language || "text",
+    )}"><code class="hljs">${highlighted}</code></pre></div>`;
   },
   link({
     href,
@@ -60,12 +148,13 @@ const renderer = {
 };
 
 marked.use({ renderer });
+marked.use({ extensions: [blockMath, inlineMath] });
 
 export function renderMarkdown(markdown: string) {
   const html = marked.parse(transformMediaSyntax(markdown), {
     async: false,
   }) as string;
-  return DOMPurify.sanitize(html, {
+  const sanitized = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     ADD_TAGS: ["video", "audio", "source"],
     ADD_ATTR: [
@@ -80,6 +169,9 @@ export function renderMarkdown(markdown: string) {
       "type",
       "class",
       "data-language",
+      "data-sails-math",
+      "data-sails-display",
     ],
   });
+  return renderMathPlaceholders(sanitized);
 }

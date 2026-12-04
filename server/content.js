@@ -1,5 +1,6 @@
 import { marked } from "marked";
 import sanitizeHtml from "sanitize-html";
+import katex from "katex";
 
 marked.setOptions({
   gfm: true,
@@ -58,6 +59,7 @@ const allowedTags = [
   "video",
   "audio",
   "source",
+  "span",
 ];
 
 const sanitizeOptions = {
@@ -73,6 +75,7 @@ const sanitizeOptions = {
     video: ["src", "poster", "controls", "preload", "playsinline", "class"],
     audio: ["src", "controls", "preload", "class"],
     source: ["src", "type"],
+    span: ["class", "data-sails-math", "data-sails-display"],
   },
   allowedSchemes: ["http", "https", "mailto"],
   allowedSchemesByTag: {
@@ -133,6 +136,92 @@ function escapeAttribute(value) {
     .replaceAll(">", "&gt;");
 }
 
+function decodeAttribute(value) {
+  return String(value || "")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
+function mathPlaceholder(text, displayMode) {
+  return `<span class="sails-math-placeholder" data-sails-math="${escapeAttribute(
+    String(text || "").trim(),
+  )}" data-sails-display="${displayMode ? "true" : "false"}"></span>`;
+}
+
+const blockMath = {
+  name: "sailsBlockMath",
+  level: "block",
+  start(src) {
+    const index = src.search(/\$\$|\\\[/);
+    return index >= 0 ? index : undefined;
+  },
+  tokenizer(src) {
+    const dollar = /^\$\$[ \t]*\n?([\s\S]+?)\n?[ \t]*\$\$(?:\n+|$)/.exec(src);
+    const bracket = /^\\\[([\s\S]+?)\\\](?:\n+|$)/.exec(src);
+    const match = dollar || bracket;
+    if (!match) return undefined;
+    return {
+      type: "sailsBlockMath",
+      raw: match[0],
+      text: match[1].trim(),
+      displayMode: true,
+    };
+  },
+  renderer(token) {
+    return mathPlaceholder(token.text, true);
+  },
+};
+
+const inlineMath = {
+  name: "sailsInlineMath",
+  level: "inline",
+  start(src) {
+    const index = src.search(/\$|\\\(/);
+    return index >= 0 ? index : undefined;
+  },
+  tokenizer(src) {
+    const dollar =
+      /^\$(?!\$)(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$(?!\$)/.exec(src);
+    const paren = /^\\\(([^\n]+?)\\\)/.exec(src);
+    const match = dollar || paren;
+    if (!match) return undefined;
+    return {
+      type: "sailsInlineMath",
+      raw: match[0],
+      text: match[1].trim(),
+      displayMode: false,
+    };
+  },
+  renderer(token) {
+    return mathPlaceholder(token.text, false);
+  },
+};
+
+marked.use({ extensions: [blockMath, inlineMath] });
+
+function renderMathPlaceholders(html) {
+  return String(html || "").replace(
+    /<span class="sails-math-placeholder" data-sails-math="([^"]*)" data-sails-display="(true|false)"><\/span>/g,
+    (_match, encoded, display) => {
+      try {
+        return katex.renderToString(decodeAttribute(encoded), {
+          displayMode: display === "true",
+          throwOnError: false,
+          strict: "ignore",
+          trust: false,
+          output: "htmlAndMathml",
+          errorColor: "#c8514a",
+        });
+      } catch {
+        return `<code>${encoded}</code>`;
+      }
+    },
+  );
+}
+
 function mediaMarkdown(markdown) {
   let output = String(markdown || "");
   output = output.replace(
@@ -154,8 +243,10 @@ function mediaMarkdown(markdown) {
 }
 
 export function renderMarkdown(markdown) {
-  return sanitizeMarkdownHtml(
-    marked.parse(mediaMarkdown(markdown), { async: false }),
+  return renderMathPlaceholders(
+    sanitizeMarkdownHtml(
+      marked.parse(mediaMarkdown(markdown), { async: false }),
+    ),
   );
 }
 

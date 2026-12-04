@@ -71,6 +71,9 @@ $existingTree = @{}
 try {
   $currentRef = Invoke-GhApiJson -Arguments @("api", "$apiBase/git/ref/heads/main")
   $parentSha = $currentRef.object.sha
+  if (-not $parentSha) {
+    throw "Remote main ref returned no commit SHA"
+  }
   $currentTree = Invoke-GhApiJson -Arguments @("api", "${apiBase}/git/trees/${parentSha}?recursive=1")
   foreach ($entry in $currentTree.tree) {
     if ($entry.type -eq "blob") {
@@ -78,7 +81,7 @@ try {
     }
   }
 } catch {
-  $parentSha = $null
+  throw "Refusing to publish without the current remote tree: $($_.Exception.Message)"
 }
 $readme = Get-Content -Raw (Join-Path $repo "_devdocs\SailsSite-README.md")
 

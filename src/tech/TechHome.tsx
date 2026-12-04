@@ -147,7 +147,7 @@ export default function TechHome() {
             {collections.slice(0, 4).map((collection) => (
               <Link
                 key={collection.id}
-                to={`/works#${encodeURIComponent(collection.slug)}`}
+                to={`/collections/${encodeURIComponent(collection.slug)}`}
                 className="tech-collection-card"
               >
                 <span>{collection.postCount} 篇</span>
