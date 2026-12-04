@@ -25,7 +25,7 @@ Request time: 2026-12-04 15:52 HKT
 - [x] Add collection API data to post detail.
 - [x] Add collection cards/detail links and article membership display.
 - [x] Run contrast sweep on all tech routes.
-- [ ] Run tests, build, deploy, browser regression and CI.
+- [x] Run tests, build, deploy, browser regression and CI.
 
 ## Verification
 
@@ -38,7 +38,20 @@ Request time: 2026-12-04 15:52 HKT
   body scrolls horizontally, with z-index 3.
 - Article API includes published collection membership; article header links
   to `/collections/:slug`, and Works/Home cards use the same detail route.
-- Desktop and mobile regressions passed; mobile article contrast `17.55:1`.
-- LAX release: `/srv/sails-site/releases/20261204T083306Z`.
+- Article listing now also exposes published collection cards.
+- The existing `浅谈交互设计` collection (2 posts) was published from the admin
+  workspace; public detail and article membership are live.
+- API `bodyHtml` is rendered from the current Markdown pipeline on read, so
+  existing posts and feed consumers receive KaTeX output without being edited.
+- Desktop and narrow-screen regressions passed with zero contrast failures;
+  the article exposes 11 inline KaTeX nodes and 4 display nodes.
+- A 390px touch-width check confirmed a 120px horizontally scrollable code
+  block keeps the copy control at the same x-coordinate; `z-index: 4`.
+- Server tests: 10/10 passed. TypeScript build and ESLint passed.
+- Source commit: `09bb96565beea30c05c5ca31f5fd888268be5b9b`.
+- CI: run `47301312277`, success.
+- LAX release: `/srv/sails-site/releases/20261204T085313Z`.
 - Browser evidence:
-  `C:\Users\Sails\.qa-playwright\sails-annotation-qa-20261204T163610`.
+  `C:\Users\Sails\.qa-playwright\sails-light-audit-20261204T165344-1440x950`
+  and
+  `C:\Users\Sails\.qa-playwright\sails-light-audit-20261204T165429-390x844`.

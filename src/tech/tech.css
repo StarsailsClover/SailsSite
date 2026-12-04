@@ -243,6 +243,7 @@ html[data-tech-theme="light"] .tech-app {
 
 /* ── 文章列表 / 归档 / 标签 ── */
 .tech-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.tech-page > .tech-subsection + .tech-filters { margin-top: 24px; }
 .tech-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 11px;
   border: 1px solid var(--tech-line); border-radius: 6px; color: var(--tech-fg-muted); font-size: 12px;
@@ -1178,6 +1179,7 @@ html[data-tech-theme="light"] .tech-annotation-error {
   .tech-hero h1 { font-size: clamp(38px, 11vw, 54px); }
   .tech-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tech-post-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 14px 6px; }
+  .tech-page > .tech-subsection + .tech-filters { margin-top: 20px; }
   .tech-post-row time { grid-column: 1 / -1; }
   .tech-post-row-tags { display: none; }
   .tech-post-row-minutes { font-size: 10px; }
