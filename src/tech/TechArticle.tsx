@@ -330,7 +330,7 @@ export default function TechArticle() {
             <ArrowLeft size={14} />
             全部文章
           </Link>
-          <div className="tech-language-switch" aria-label="文章语言">
+          <div className="tech-language-switch" role="group" aria-label="文章语言">
             <Languages size={14} aria-hidden="true" />
             {languages.map((item) => {
               const available =
@@ -353,7 +353,7 @@ export default function TechArticle() {
           </div>
         </div>
         <p className="tech-eyebrow">
-          {published} · {post.readingMinutes} min read
+          <time dateTime={published}>{published}</time> · {post.readingMinutes} min read
         </p>
         <h1>{post.title}</h1>
         {post.description && <p className="tech-article-lead">{post.description}</p>}
@@ -408,7 +408,12 @@ export default function TechArticle() {
             <ol>
               {toc.map((item) => (
                 <li key={item.id} className={`level-${item.level} ${activeId === item.id ? "is-active" : ""}`}>
-                  <a href={`#${item.id}`}>{item.text}</a>
+                  <a
+                    href={`#${item.id}`}
+                    aria-current={activeId === item.id ? "location" : undefined}
+                  >
+                    {item.text}
+                  </a>
                 </li>
               ))}
             </ol>

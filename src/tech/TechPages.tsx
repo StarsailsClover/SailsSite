@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowUpRight, GitBranch, LoaderCircle, Star } from "lucide-react";
+import { GitBranch, LoaderCircle, Star } from "lucide-react";
+import TechCollectionCard from "@/tech/TechCollectionCard";
 import {
   getGitHubOverview,
   getTagDetail,
@@ -97,7 +98,9 @@ export function TechTagDetail() {
           {detail.posts.map((post) => (
             <li key={post.id}>
               <Link to={`/articles/${encodeURIComponent(post.slug)}`} className="tech-post-row">
-                <time>{(post.publishedAt || post.createdAt).slice(0, 10)}</time>
+                <time dateTime={post.publishedAt || post.createdAt}>
+                  {(post.publishedAt || post.createdAt).slice(0, 10)}
+                </time>
                 <span className="tech-post-row-body">
                   <strong>{post.title}</strong>
                   <small>{post.description}</small>
@@ -149,22 +152,17 @@ export function TechWorks() {
           {collections.length > 0 && (
             <section className="tech-subsection">
               <h2>研究系列</h2>
-              <div className="tech-collection-grid">
+              <div
+                className={`tech-collection-grid ${
+                  collections.length === 1 ? "is-single" : ""
+                }`}
+              >
                 {collections.map((collection) => (
-                  <Link
+                  <TechCollectionCard
                     key={collection.id}
                     id={collection.slug}
-                    className="tech-collection-card"
-                    to={`/collections/${encodeURIComponent(collection.slug)}`}
-                  >
-                    <span>{collection.postCount} 篇</span>
-                    <strong>{collection.title}</strong>
-                    <p>{collection.description || "尚未写下系列简介。"}</p>
-                    <span className="tech-text-link">
-                      查看合集
-                      <ArrowUpRight size={13} />
-                    </span>
-                  </Link>
+                    collection={collection}
+                  />
                 ))}
               </div>
             </section>

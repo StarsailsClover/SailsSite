@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
+import TechCollectionCard from "@/tech/TechCollectionCard";
+import PostListSkeleton from "@/tech/TechSkeletons";
 import {
   listCollections,
   listPosts,
@@ -67,35 +69,29 @@ export default function TechArticles() {
       <header className="tech-page-head">
         <p className="tech-eyebrow">Articles</p>
         <h1>文章</h1>
-        <p>共 {total} 篇 · 按发布时间排序</p>
+        <p>{loading ? "正在载入文章…" : `共 ${total} 篇 · 按发布时间排序`}</p>
       </header>
 
       {collections.length > 0 && (
         <section className="tech-subsection">
           <h2>文章合集</h2>
-          <div className="tech-collection-grid">
+          <div
+            className={`tech-collection-grid ${
+              collections.length === 1 ? "is-single" : ""
+            }`}
+          >
             {collections.map((collection) => (
-              <Link
-                key={collection.id}
-                to={`/collections/${encodeURIComponent(collection.slug)}`}
-                className="tech-collection-card"
-              >
-                <span>{collection.postCount} 篇</span>
-                <strong>{collection.title}</strong>
-                <p>{collection.description || "尚未写下合集简介。"}</p>
-                <span className="tech-text-link">
-                  查看合集 <ArrowUpRight size={13} />
-                </span>
-              </Link>
+              <TechCollectionCard key={collection.id} collection={collection} />
             ))}
           </div>
         </section>
       )}
 
-      <div className="tech-filters" role="list">
+      <div className="tech-filters" role="group" aria-label="按标签筛选">
         <button
           type="button"
           className={`tech-chip ${tag === "" ? "is-active" : ""}`}
+          aria-pressed={tag === ""}
           onClick={() => jump({ tag: undefined, page: undefined })}
         >
           全部
@@ -105,6 +101,7 @@ export default function TechArticles() {
             key={item.name}
             type="button"
             className={`tech-chip ${tag === item.name ? "is-active" : ""}`}
+            aria-pressed={tag === item.name}
             onClick={() => jump({ tag: item.name, page: undefined })}
           >
             {item.name}
@@ -115,7 +112,7 @@ export default function TechArticles() {
 
       {q && (
         <p className="tech-search-note">
-          “{q}” 的搜索结果 · {total} 篇
+          “{q}” 的搜索结果{loading ? "…" : ` · ${total} 篇`}
           <button type="button" onClick={() => jump({ q: undefined, page: undefined })}>
             清除
           </button>
@@ -123,21 +120,31 @@ export default function TechArticles() {
       )}
 
       {loading ? (
-        <div className="tech-state">
-          <LoaderCircle size={18} className="spin" />
-          正在读取…
-        </div>
+        <PostListSkeleton rows={5} roomy />
       ) : posts.length === 0 ? (
         <div className="tech-empty">
-          <strong>这里还没有文章。</strong>
-          <p>换一个标签，或者去编辑器写一篇新的。</p>
+          <strong>
+            {q ? `没有找到“${q}”的相关文章。` : "这里还没有文章。"}
+          </strong>
+          <p>
+            {q || tag ? "清除当前筛选后再看看。" : "新文章发布后会出现在这里。"}
+          </p>
+          {(q || tag) && (
+            <button
+              type="button"
+              className="tech-text-link"
+              onClick={() => jump({ q: undefined, tag: undefined, page: undefined })}
+            >
+              清除筛选
+            </button>
+          )}
         </div>
       ) : (
         <ul className="tech-post-list is-roomy">
           {posts.map((post) => (
             <li key={post.id}>
               <Link to={`/articles/${encodeURIComponent(post.slug)}`} className="tech-post-row">
-                <time>{dateOf(post)}</time>
+                <time dateTime={post.publishedAt || post.createdAt}>{dateOf(post)}</time>
                 <span className="tech-post-row-body">
                   <strong>{post.title}</strong>
                   <small>{post.description}</small>
@@ -214,7 +221,7 @@ export function TechArchive() {
       <header className="tech-page-head">
         <p className="tech-eyebrow">Archive</p>
         <h1>归档</h1>
-        <p>{posts.length} 篇文章，按年份排列</p>
+        <p>{loading ? "正在载入归档…" : `${posts.length} 篇文章，按年份排列`}</p>
       </header>
       {loading ? (
         <div className="tech-state">
@@ -236,10 +243,13 @@ export function TechArchive() {
               <ul>
                 {items.map((post) => (
                   <li key={post.id}>
-                    <time>{dateOf(post).slice(5)}</time>
-                    <Link to={`/articles/${encodeURIComponent(post.slug)}`}>
-                      {post.title}
-                      <ArrowUpRight size={13} />
+                    <Link
+                      to={`/articles/${encodeURIComponent(post.slug)}`}
+                      className="tech-archive-row"
+                    >
+                      <time dateTime={dateOf(post)}>{dateOf(post).slice(5)}</time>
+                      <span>{post.title}</span>
+                      <ArrowUpRight size={13} aria-hidden="true" />
                     </Link>
                   </li>
                 ))}

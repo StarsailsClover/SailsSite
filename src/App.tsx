@@ -60,7 +60,7 @@ const navItems = [
 ];
 
 function RouteFallback() {
-  return <div className="route-loading">正在穿过雾谷…</div>;
+  return <div className="route-loading">正在加载页面…</div>;
 }
 
 function ScrollToTop() {

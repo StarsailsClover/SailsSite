@@ -126,7 +126,7 @@ export default function ArticleComments({
         </div>
         {user && (
           <div className="article-comments-user">
-            <img src={user.avatarUrl} alt="" />
+            <img src={user.avatarUrl} alt="" width={26} height={26} loading="lazy" decoding="async" />
             <span>@{user.login}</span>
             <button
               type="button"
@@ -216,7 +216,7 @@ export default function ArticleComments({
         <ul className="article-comment-list">
           {comments.map((comment) => (
             <li key={comment.id}>
-              <img src={comment.user.avatarUrl} alt="" />
+              <img src={comment.user.avatarUrl} alt="" width={32} height={32} loading="lazy" decoding="async" />
               <div className="article-comment-body">
                 <div className="article-comment-meta">
                   <strong>{comment.user.name}</strong>

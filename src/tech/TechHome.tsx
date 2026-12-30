@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, GitBranch, LoaderCircle, Star } from "lucide-react";
+import { ArrowUpRight, GitBranch, Star } from "lucide-react";
+import TechCollectionCard from "@/tech/TechCollectionCard";
+import PostListSkeleton from "@/tech/TechSkeletons";
 import {
   getGitHubOverview,
   listCollections,
@@ -61,7 +63,7 @@ export default function TechHome() {
       <section className="tech-hero">
         <p className="tech-eyebrow">Sails's Tech. Blog / 工程笔记</p>
         <h1>Hi, 我是泽川</h1>
-        <p className="tech-hero-lead">@W1nt3rsL4m3n7</p>
+        <p className="tech-hero-handle">@W1nt3rsL4m3n7</p>
         <div className="tech-hero-actions">
           <Link className="tech-button tech-button-primary" to="/articles">
             阅读文章
@@ -71,18 +73,18 @@ export default function TechHome() {
             关于我
           </Link>
         </div>
-        <dl className="tech-stats">
+        <dl className="tech-stats" aria-busy={loading}>
           <div>
             <dt>文章</dt>
-            <dd>{total}</dd>
+            <dd>{loading ? "—" : total}</dd>
           </div>
           <div>
             <dt>标签</dt>
-            <dd>{tags.length}</dd>
+            <dd>{loading ? "—" : tags.length}</dd>
           </div>
           <div>
             <dt>年份</dt>
-            <dd>{years.size || 1}</dd>
+            <dd>{loading ? "—" : years.size || 1}</dd>
           </div>
           <div>
             <dt>公开仓库</dt>
@@ -103,36 +105,35 @@ export default function TechHome() {
           </Link>
         </header>
 
-        {loading && (
-          <div className="tech-state">
-            <LoaderCircle size={18} className="spin" />
-            正在读取文章…
-          </div>
-        )}
+        {loading && <PostListSkeleton rows={4} />}
         {!loading && posts.length === 0 && (
           <div className="tech-empty">
             <strong>还没有公开文章。</strong>
           </div>
         )}
-        <ul className="tech-post-list">
-          {posts.map((post) => (
-            <li key={post.id}>
-              <Link to={`/articles/${encodeURIComponent(post.slug)}`} className="tech-post-row">
-                <time>{formatDate(post.publishedAt)}</time>
-                <span className="tech-post-row-body">
-                  <strong>{post.title}</strong>
-                  <small>{post.description}</small>
-                </span>
-                <span className="tech-post-row-tags">
-                  {post.tags.slice(0, 2).map((tag) => (
-                    <span key={tag}>{tag}</span>
-                  ))}
-                </span>
-                <span className="tech-post-row-minutes">{post.readingMinutes} min</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {!loading && posts.length > 0 && (
+          <ul className="tech-post-list">
+            {posts.map((post) => (
+              <li key={post.id}>
+                <Link to={`/articles/${encodeURIComponent(post.slug)}`} className="tech-post-row">
+                  <time dateTime={post.publishedAt || post.createdAt}>
+                    {formatDate(post.publishedAt)}
+                  </time>
+                  <span className="tech-post-row-body">
+                    <strong>{post.title}</strong>
+                    <small>{post.description}</small>
+                  </span>
+                  <span className="tech-post-row-tags">
+                    {post.tags.slice(0, 2).map((tag) => (
+                      <span key={tag}>{tag}</span>
+                    ))}
+                  </span>
+                  <span className="tech-post-row-minutes">{post.readingMinutes} min</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {collections.length > 0 && (
@@ -143,17 +144,13 @@ export default function TechHome() {
               <h2>研究线与系列</h2>
             </div>
           </header>
-          <div className="tech-collection-grid">
+          <div
+            className={`tech-collection-grid ${
+              Math.min(collections.length, 4) === 1 ? "is-single" : ""
+            }`}
+          >
             {collections.slice(0, 4).map((collection) => (
-              <Link
-                key={collection.id}
-                to={`/collections/${encodeURIComponent(collection.slug)}`}
-                className="tech-collection-card"
-              >
-                <span>{collection.postCount} 篇</span>
-                <strong>{collection.title}</strong>
-                <p>{collection.description || "尚未写下系列简介。"}</p>
-              </Link>
+              <TechCollectionCard key={collection.id} collection={collection} />
             ))}
           </div>
         </section>

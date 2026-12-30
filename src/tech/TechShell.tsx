@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -50,16 +51,50 @@ export default function TechShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const mainContentRef = useRef<HTMLElement | null>(null);
+  const focusMainAfterNavRef = useRef(false);
+
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    window.setTimeout(() => menuButtonRef.current?.focus(), 0);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.techTheme = theme;
-    document.documentElement.style.backgroundColor = theme === "dark" ? "#0a0b0c" : "#fbfbfa";
+    const bg = theme === "dark" ? "#0a0b0c" : "#fbfbfa";
+    document.documentElement.style.backgroundColor = bg;
+    document.documentElement.style.setProperty("color-scheme", theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", bg);
     window.localStorage.setItem("sails-tech-theme", theme);
   }, [theme]);
 
   useEffect(() => {
-    setMenuOpen(false);
+    if (menuOpen) setMenuOpen(false);
+    if (focusMainAfterNavRef.current) {
+      focusMainAfterNavRef.current = false;
+      mainContentRef.current?.focus();
+    }
+    // 仅处理路由跳转时的菜单关闭与焦点回落，避免影响初始挂载。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const main = mainRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    main?.setAttribute("inert", "");
+    const timer = window.setTimeout(() => closeButtonRef.current?.focus(), 40);
+    return () => {
+      window.clearTimeout(timer);
+      document.body.style.overflow = previousOverflow;
+      main?.removeAttribute("inert");
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -67,17 +102,21 @@ export default function TechShell({ children }: { children: ReactNode }) {
         event.preventDefault();
         searchRef.current?.focus();
       }
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape" && menuOpen) {
+        event.preventDefault();
+        closeMenu();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [closeMenu, menuOpen]);
 
   const sectionLabel = useMemo(() => {
     const match = navItems.find((item) =>
       item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
     );
     if (location.pathname.startsWith("/articles/")) return "文章";
+    if (location.pathname.startsWith("/collections/")) return "合集";
     return match?.label ?? "Sails's Tech.";
   }, [location.pathname]);
 
@@ -95,7 +134,14 @@ export default function TechShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="tech-app">
-      <aside className={`tech-rail ${menuOpen ? "is-open" : ""}`} aria-label="技术博客导航">
+      <a className="tech-skip-link" href="#tech-main">
+        跳到正文
+      </a>
+      <aside
+        id="tech-rail"
+        className={`tech-rail ${menuOpen ? "is-open" : ""}`}
+        aria-label="技术博客导航"
+      >
         <div className="tech-rail-head">
           <Link to="/" className="tech-brand">
             <span>
@@ -104,9 +150,10 @@ export default function TechShell({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <button
+            ref={closeButtonRef}
             type="button"
             className="tech-icon-button tech-rail-close"
-            onClick={() => setMenuOpen(false)}
+            onClick={closeMenu}
             aria-label="关闭导航"
           >
             <X size={18} />
@@ -121,6 +168,15 @@ export default function TechShell({ children }: { children: ReactNode }) {
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                onClick={() => {
+                  focusMainAfterNavRef.current = true;
+                  setMenuOpen(false);
+                  window.setTimeout(() => {
+                    if (!focusMainAfterNavRef.current) return;
+                    focusMainAfterNavRef.current = false;
+                    mainContentRef.current?.focus();
+                  }, 180);
+                }}
                 className={({ isActive }) => `tech-nav-item ${isActive ? "is-active" : ""}`}
               >
                 <Icon size={16} />
@@ -148,9 +204,6 @@ export default function TechShell({ children }: { children: ReactNode }) {
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             <span>{theme === "dark" ? "浅色模式" : "深色模式"}</span>
           </button>
-          <p className="tech-rail-note">
-            工程笔记 / 逆向分析 / 系统设计
-          </p>
         </div>
       </aside>
 
@@ -158,19 +211,22 @@ export default function TechShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           className="tech-rail-scrim"
-          onClick={() => setMenuOpen(false)}
+          onClick={closeMenu}
           aria-label="关闭导航"
         />
       )}
 
-      <div className="tech-main">
+      <div className="tech-main" ref={mainRef}>
         <header className="tech-topbar">
           <div className="tech-topbar-left">
             <button
+              ref={menuButtonRef}
               type="button"
               className="tech-icon-button tech-menu-button"
               onClick={() => setMenuOpen(true)}
               aria-label="打开导航"
+              aria-expanded={menuOpen}
+              aria-controls="tech-rail"
             >
               <Menu size={18} />
             </button>
@@ -210,7 +266,9 @@ export default function TechShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="tech-content">{children}</main>
+        <main ref={mainContentRef} id="tech-main" className="tech-content" tabIndex={-1}>
+          {children}
+        </main>
 
         <footer className="tech-footer">
           <span>© {new Date().getFullYear()} StarsailsClover · Sails's Tech. Blog</span>

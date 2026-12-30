@@ -89,7 +89,14 @@ export default function TechCollection() {
 
       {collection.coverUrl && (
         <figure className="tech-collection-cover">
-          <img src={collection.coverUrl} alt="" />
+          <img
+            src={collection.coverUrl}
+            alt=""
+            width={1200}
+            height={630}
+            loading="lazy"
+            decoding="async"
+          />
         </figure>
       )}
 
@@ -105,7 +112,9 @@ export default function TechCollection() {
                 to={`/articles/${encodeURIComponent(post.slug)}`}
                 className="tech-post-row"
               >
-                <time>{formatDate(post.publishedAt || post.createdAt)}</time>
+                <time dateTime={post.publishedAt || post.createdAt}>
+                  {formatDate(post.publishedAt || post.createdAt)}
+                </time>
                 <span className="tech-post-row-body">
                   <strong>{post.title}</strong>
                   <small>{post.description}</small>

@@ -10,9 +10,34 @@
     <meta name="msapplication-TileColor" content="#060807" />
     <meta name="msapplication-TileImage" content="/github-avatar-20261108-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#060807" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0a0b0c" />
     <meta name="description" content="StarsailsClover 的数字山谷、文章与创作记录。" />
     <title>StarsailsClover · 飞流星墅</title>
+    <style>
+      html[data-tech-theme="dark"] body { background: #0a0b0c; }
+      html[data-tech-theme="light"] body { background: #fbfbfa; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var host = location.hostname;
+          var isTech =
+            (host.endsWith("oxygenai.top") && host !== "sails-gg.oxygenai.top") ||
+            host.startsWith("tech.");
+          if (!isTech) return;
+          var light = localStorage.getItem("sails-tech-theme") === "light";
+          var bg = light ? "#fbfbfa" : "#0a0b0c";
+          document.documentElement.dataset.techTheme = light ? "light" : "dark";
+          document.documentElement.style.backgroundColor = bg;
+          document.documentElement.style.colorScheme = light ? "light" : "dark";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", bg);
+        } catch (error) {
+          // 忽略隐私模式下的存储读取错误，交给应用挂载后处理。
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

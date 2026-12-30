@@ -54,7 +54,10 @@ function ParticipantStack({ thread }: { thread: AnnotationThread }) {
             key={user.login}
             src={user.avatarUrl}
             alt=""
+            width={22}
+            height={22}
             loading="lazy"
+            decoding="async"
           />
         ))}
       </span>
@@ -273,7 +276,10 @@ export default function TechAnnotationPanel({
                     <img
                       src={message.user.avatarUrl}
                       alt=""
+                      width={30}
+                      height={30}
                       loading="lazy"
+                      decoding="async"
                     />
                     <div>
                       <header>
